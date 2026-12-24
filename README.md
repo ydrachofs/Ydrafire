@@ -1,54 +1,67 @@
-# 🔥 Ydrafire
+# 🔥 Ydrafire v2
 
-Ecossistema com loja de apps/arquivos + intranet de servidores colaborativos.
+Loja de apps/arquivos + intranet, com o **Termux como servidor**.
 
-## Estrutura
+## Estrutura (3 pastas)
 
 ```
 ydrafire/
-├── backend/          # API principal (Flask + SQLite) — roda no Termux do admin
-│   ├── app.py
-│   ├── setup_server.sh
-│   ├── requirements.txt
-│   └── uploads/      # arquivos enviados pelo admin (criada automaticamente)
-├── admin/
-│   └── admin.html    # Painel administrativo (virar APK via WebView)
-├── user/
-│   └── user.html     # Loja + intranet do usuário (virar APK via WebView)
-└── node/
-    └── node_server.py  # Mini-servidor que cada usuário roda no Termux
+├── apk-admin/
+│   └── index.html      → APK do ADMINISTRADOR (arquivo único, tudo dentro)
+├── apk-usuario/
+│   └── index.html      → APK das PESSOAS — loja + intranet (arquivo único)
+└── termux/
+    ├── app.py            → API principal (Flask + SQLite)
+    ├── setup_server.sh   → instala e sobe o servidor no Termux
+    ├── requirements.txt
+    └── node_server.py    → mini-servidor nó dos usuários
 ```
 
-## Como rodar
+## Como funciona a ponte
 
-### 1. Servidor principal (admin, no Termux)
+```
+APK Admin ──aprova pessoas / publica produtos──┐
+                                                ▼
+                                     Termux = servidor (API)
+                                                ▲
+APK Usuário ──busca produtos atualizados────────┘
+```
+
+Nos dois apps, o botão **☰ (aba lateral)** tem o campo do servidor
+com teste de conexão e os comandos do Termux prontos para copiar.
+
+## Rodar o servidor (Termux do admin)
+
 ```bash
-cd backend
-ADMIN_PASSWORD='troque-esta-senha' bash setup_server.sh
+pkg install -y git python
+git clone https://github.com/ydrachofs/Ydrafire.git
+cd Ydrafire/termux
+ADMIN_PASSWORD='sua-senha' bash setup_server.sh
 ```
-A API sobe na porta **5000**. Para os APKs alcançarem, use o IP do celular
-na mesma rede Wi-Fi (`http://192.168.x.x:5000`) ou um túnel
-(ex.: Cloudflare Tunnel / ngrok) e cole o endereço no campo
-"Endereço do servidor" dentro dos apps — fica salvo no aparelho.
 
-### 2. APK Admin e APK Usuário
-Use a pasta `apk/`: `apk/admin/index.html` vira o APK do admin e
-`apk/user/index.html` vira o APK das pessoas. Cada um é um arquivo
-único com tudo dentro (HTML+CSS+JS), sem build. Detalhes em `apk/README.md`.
+Depois, para subir de novo (dependências já instaladas):
+```bash
+cd ~/Ydrafire/termux && ADMIN_PASSWORD='sua-senha' python app.py
+```
 
-### 3. Nó do usuário (intranet)
-No app do usuário, aba **Intranet**: cadastre o nó e toque em
-**"Copiar script do servidor nó"**, depois cole o comando no Termux.
-O nó envia ping a cada 45s e aparece como online na lista.
+## Converter para APK
 
-## Fluxo de acesso
-1. Usuário cria conta → status **pending**
-2. Admin aprova no painel → usuário consegue entrar
-3. Admin pode bloquear/excluir a qualquer momento
+Envie **somente** o `index.html` de cada pasta ao conversor
+HTML → APK, um APK por pasta, com permissão de **Internet** ativada.
 
-## Segurança
-- Senhas com hash (`werkzeug.security`), tokens de sessão aleatórios
-  guardados como hash no banco
-- Upload com nome saneado + UUID; download sem path traversal
-- **Troque a senha do admin** (`ADMIN_PASSWORD`) antes de expor o servidor
-- Para uso fora da rede local, prefira túnel com HTTPS
+## Segurança e anti-erro (v2)
+
+- Senhas com hash; tokens de sessão aleatórios guardados como hash,
+  com validade de 7 dias e logout que revoga a sessão
+- **Anti força-bruta**: 8 senhas erradas em 5 min = bloqueio temporário
+- Login ignora espaços escondidos ao copiar/colar a senha
+- Registro de auditoria das ações do admin (`GET /api/admin/audit`)
+- Headers de segurança, erros sempre em JSON, limite de upload,
+  upload com nome saneado + UUID, download sem path traversal
+- Apps com animações, sons (ligar/desligar na aba lateral), aviso de
+  sem-internet e teste de conexão com novas tentativas automáticas
+
+> Sobre tamanho: cada app tem ~23 KB de código. Isso é proposital —
+> código enxuto abre rápido, converte sem erro e não trava o celular.
+> Encher o arquivo até 1 MB com código repetido só deixaria o APK
+> pesado e lento, sem melhorar nada.
