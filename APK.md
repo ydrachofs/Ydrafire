@@ -9,7 +9,7 @@ O projeto já está estruturado para conversor HTML→APK (WebView):
 2. No conversor, selecione a **pasta do projeto** (a que contém o
    `index.html`) — não só o arquivo solto, senão os módulos JS/CSS
    não vão junto.
-3. Nome do app: **Ydrafire** · Ícone: `assets/icon-512.png`
+3. Nome do app: **Ydrafire** · Ícone: `assets/icon.svg (SVG, sem PNG)`
 4. Ative as permissões/opções:
    - **Internet** (obrigatória: IA + Buscador)
    - **JavaScript** e **DOM Storage / localStorage** (guarda chave,

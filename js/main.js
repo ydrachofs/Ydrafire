@@ -14,7 +14,8 @@ const toastEl = document.getElementById('toast');
 let active = null, unmount = null, toastTimer = null;
 
 document.getElementById('shell-header').innerHTML =
-  '<div class="logo">ydra<b>fire</b><small>app modular</small></div>';
+  '<div class="logo"><img class="logo-icon" src="./assets/icon.svg" alt="">' +
+  'ydra<b>fire</b><small>app modular</small></div>';
 
 barEl.innerHTML = TABS.map((t) =>
   `<button data-tab="${t.id}"><span class="ico">${t.icon}</span>${t.label}</button>`).join('');

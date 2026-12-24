@@ -1,6 +1,7 @@
 #shell-header{position:sticky;top:0;z-index:10;padding:14px 18px 8px;
   background:linear-gradient(180deg,var(--bg) 75%,transparent)}
-.logo{font-size:26px;font-weight:900;letter-spacing:-.5px}
+.logo{font-size:26px;font-weight:900;letter-spacing:-.5px;display:flex;align-items:center;gap:8px}
+.logo-icon{width:34px;height:34px;border-radius:9px}
 .logo b{background:var(--grad);-webkit-background-clip:text;background-clip:text;color:transparent}
 .logo small{font-size:12px;color:var(--muted);font-weight:600;margin-left:6px}
 #tab-mount{padding:0 16px 96px;max-width:720px;margin:0 auto}
