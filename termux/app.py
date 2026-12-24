@@ -300,7 +300,7 @@ def index():
 
 @app.get("/api/health")
 def health():
-    return jsonify({"ok": True, "time": now()})
+    return jsonify({"ok": True, "time": now(), "version": "2.0", "admin_user": ADMIN_USERNAME})
 
 
 # ---------------------------------------------------------------- auth usuário
@@ -364,7 +364,7 @@ def login():
 def heartbeat():
     db().execute("UPDATE users SET last_seen = ? WHERE id = ?", (now(), g.user["id"]))
     db().commit()
-    return jsonify({"ok": True, "time": now()})
+    return jsonify({"ok": True, "time": now(), "version": "2.0", "admin_user": ADMIN_USERNAME})
 
 
 @app.post("/api/auth/logout")
@@ -691,5 +691,6 @@ if __name__ == "__main__":
     if ADMIN_PASSWORD == "ydrafire123":
         print("⚠️  ATENÇÃO: troque a senha do admin! Ex.: ADMIN_PASSWORD='sua-senha' python app.py")
     port = int(os.environ.get("PORT", "5000"))
-    print(f"🔥 Ydrafire API rodando em http://0.0.0.0:{port}")
+    print(f"🔥 Ydrafire API v2 rodando em http://0.0.0.0:{port}")
+    print(f"👤 Login admin: usuario={ADMIN_USERNAME} (senha = a que voce colocou no comando)")
     app.run(host="0.0.0.0", port=port)
