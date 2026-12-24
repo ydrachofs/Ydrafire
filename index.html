@@ -7,17 +7,26 @@
 <title>Ydrafire</title>
 <link rel="icon" href="./assets/icon.svg">
 <link rel="manifest" href="./manifest.webmanifest">
-<link rel="stylesheet" href="./css/base.css">
-<link rel="stylesheet" href="./css/shell.css">
-<link rel="stylesheet" href="./css/tabs/ia.css">
-<link rel="stylesheet" href="./css/tabs/comandos.css">
-<link rel="stylesheet" href="./css/tabs/scanner.css">
+<link rel="stylesheet" href="./app.css">
 </head>
 <body>
 <header id="shell-header"></header>
-<main id="tab-mount" aria-live="polite"></main>
+<main id="tab-mount" aria-live="polite">
+  <p id="boot-msg" style="padding:24px;color:#f5eef7;font-family:sans-serif">
+    🔥 Carregando o Ydrafire…</p>
+</main>
 <nav id="tab-bar" aria-label="Abas"></nav>
 <div id="toast" role="status" aria-live="polite"></div>
-<script type="module" src="./js/main.js"></script>
+<script>
+  // Se o app não iniciar (conversor sem os arquivos), mostra o motivo
+  // em vez de tela preta.
+  setTimeout(function () {
+    var m = document.getElementById('boot-msg');
+    if (m) m.innerHTML = '⚠️ O app não carregou.<br><br>Confira se no conversor ' +
+      'você incluiu <b>index.html + app.js + app.css + assets/</b> juntos, ' +
+      'e se JavaScript está ativado.';
+  }, 4000);
+</script>
+<script src="./app.js"></script>
 </body>
 </html>

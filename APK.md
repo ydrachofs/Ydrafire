@@ -1,14 +1,16 @@
 # Converter o Ydrafire em APK
 
 O projeto já está estruturado para conversor HTML→APK (WebView):
-`index.html` na raiz, só caminhos relativos, sem build step, ícones em
-`assets/` e `manifest.webmanifest`.
+`index.html`, `app.js` e `app.css` soltos na raiz (script clássico, sem
+ES Modules — o HTML to APK Builder bloqueia módulos via file:// e dava
+tela preta), ícone SVG em `assets/` e `manifest.webmanifest`.
+O código-fonte modular continua em `css/` e `js/`; `app.js`/`app.css`
+são a versão empacotada dele. Só o Termux fica em pasta: `termux/`.
 
 ## Passo a passo (conversor HTML para APK)
 1. Baixe o ZIP do projeto (ou clone o repositório) e descompacte.
-2. No conversor, selecione a **pasta do projeto** (a que contém o
-   `index.html`) — não só o arquivo solto, senão os módulos JS/CSS
-   não vão junto.
+2. No conversor, inclua juntos: **index.html + app.js + app.css +
+   assets/** (a pasta `termux/` NÃO vai no APK).
 3. Nome do app: **Ydrafire** · Ícone: `assets/icon.svg (SVG, sem PNG)`
 4. Ative as permissões/opções:
    - **Internet** (obrigatória: IA + Buscador)
