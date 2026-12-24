@@ -54,9 +54,51 @@
   .seg{display:flex;background:rgba(0,0,0,.35);border:1px solid var(--line);border-radius:13px;padding:4px;gap:4px}
   .seg button{flex:1;background:transparent;color:var(--mut);padding:10px}
   .seg button.on{background:var(--fire);color:#fff}
+
+  /* ===== aba lateral (menu / ponte Termux) ===== */
+  #drawer-btn{position:fixed;top:16px;right:16px;z-index:40;width:48px;height:48px;border-radius:15px;
+    background:rgba(22,16,32,.92);border:1px solid var(--line);font-size:1.25rem;padding:0}
+  #drawer-overlay{position:fixed;inset:0;background:rgba(0,0,0,.55);z-index:45;opacity:0;pointer-events:none;transition:.25s}
+  #drawer-overlay.open{opacity:1;pointer-events:auto}
+  #drawer{position:fixed;top:0;right:0;bottom:0;width:min(86vw,340px);z-index:50;overflow-y:auto;
+    background:#171021;border-left:1px solid var(--line);padding:22px 18px 40px;
+    transform:translateX(105%);transition:transform .28s ease}
+  #drawer.open{transform:translateX(0)}
+  #drawer h3{margin:22px 0 8px;font-size:1rem}
+  #drawer pre{background:rgba(0,0,0,.45);border:1px solid var(--line);border-radius:13px;padding:12px;
+    font-size:.74rem;white-space:pre-wrap;word-break:break-all;color:#ffd9c2;margin-bottom:8px}
+  .drawer-close{float:right;background:rgba(255,255,255,.08);border:1px solid var(--line);
+    width:38px;height:38px;border-radius:12px;padding:0}
 </style>
 </head>
 <body>
+<button id="drawer-btn" onclick="toggleDrawer(true)" aria-label="Abrir menu">☰</button>
+<div id="drawer-overlay" onclick="toggleDrawer(false)"></div>
+<aside id="drawer">
+  <button class="drawer-close" onclick="toggleDrawer(false)">✕</button>
+  <div class="logo" style="font-size:1.4rem">ydra<span>fire</span> 🔥</div>
+  <p class="mut">Painel do administrador</p>
+
+  <h3>🔌 Ponte com o servidor</h3>
+  <p class="mut">Endereço da API (Termux do admin):</p>
+  <label>Servidor</label>
+  <input id="drawer-api" placeholder="http://192.168.0.10:5000" inputmode="url">
+  <button class="btn-full" onclick="saveDrawerApi()">Salvar e testar conexão</button>
+  <p class="mut" id="conn-status" style="margin-top:10px">Status: não testado</p>
+
+  <h3>🖥️ Servidor no Termux (a ponte)</h3>
+  <p class="mut" style="margin-bottom:10px">O Termux é o servidor: é ele que guarda usuários, aprovações e os produtos da loja. Copia, cola no Termux e deixa rodando.</p>
+  <pre id="drawer-cmds">pkg update -y && pkg install -y git python
+git clone https://github.com/ydrachofs/Ydrafire.git
+cd Ydrafire/backend
+ADMIN_PASSWORD='troca-essa-senha' bash setup_server.sh</pre>
+  <button class="btn-full" onclick="copyText(document.getElementById('drawer-cmds').textContent)">📋 Copiar comandos</button>
+  <button class="btn-ghost btn-full" onclick="copyText(CMD_UPDATE)">📋 Copiar comando de atualizar o servidor</button>
+
+  <h3>ℹ️ Como funciona</h3>
+  <p class="mut">Você aprova usuários e publica produtos aqui no painel → fica salvo no Termux → o app das pessoas busca tudo atualizado pela API.</p>
+</aside>
+
 <div class="wrap">
   <!-- LOGIN -->
   <section id="view-login">
@@ -247,6 +289,32 @@ async function delNode(id){ if(!confirm('Remover este nó?'))return;
   try{ await req('/api/nodes/'+id,{method:'DELETE'}); toast('🗑️ Nó removido'); refreshAll(); }
   catch(e){ toast('❌ '+e.message); } }
 if(token && api) enter();
+
+/* ===== aba lateral / ponte Termux ===== */
+const CMD_UPDATE = "cd ~/Ydrafire && git pull && cd backend && ADMIN_PASSWORD='troca-essa-senha' bash setup_server.sh";
+function toggleDrawer(open){
+  document.getElementById('drawer').classList.toggle('open', open);
+  document.getElementById('drawer-overlay').classList.toggle('open', open);
+  if(open) document.getElementById('drawer-api').value = api;
+}
+async function copyText(text){
+  try{ await navigator.clipboard.writeText(text.trim()); toast('📋 Copiado! Cola no Termux.'); }
+  catch(e){ prompt('Copie:', text.trim()); }
+}
+async function saveDrawerApi(){
+  api = document.getElementById('drawer-api').value.trim().replace(/\/$/,'');
+  localStorage.setItem('ydra_api', api);
+  const el = document.getElementById('conn-status');
+  const mainInput = document.getElementById('api-url'); if(mainInput) mainInput.value = api;
+  if(!api){ el.textContent = 'Status: informe o endereço'; return; }
+  el.textContent = 'Status: testando...';
+  try{
+    const r = await fetch(api + '/api/health');
+    const d = await r.json();
+    el.textContent = d.ok ? 'Status: 🟢 conectado ao Termux!' : 'Status: 🔴 resposta estranha';
+    if(d.ok) toast('🟢 Ponte criada com o Termux!');
+  }catch(e){ el.textContent = 'Status: 🔴 sem conexão (servidor ligado? IP certo?)'; }
+}
 </script>
 </body>
 </html>

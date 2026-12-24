@@ -1,0 +1,320 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Ydrafire Admin</title>
+<style>
+  *{box-sizing:border-box;margin:0;padding:0;-webkit-tap-highlight-color:transparent}
+  :root{--bg:#0d0a12;--card:rgba(255,255,255,.055);--line:rgba(255,255,255,.09);
+        --txt:#f5f1fa;--mut:#a79fb5;--fire:linear-gradient(135deg,#ff7a18,#ff2e63);
+        --ok:#2ee6a8;--warn:#ffc24b;--bad:#ff5470}
+  body{font-family:system-ui,-apple-system,"Segoe UI",sans-serif;color:var(--txt);min-height:100vh;
+       background:radial-gradient(600px 400px at 85% -5%,rgba(255,46,99,.28),transparent 60%),
+                  radial-gradient(500px 380px at -10% 15%,rgba(255,122,24,.20),transparent 60%),var(--bg)}
+  .wrap{max-width:560px;margin:0 auto;padding:20px 16px 110px}
+  .logo{font-size:2rem;font-weight:900;letter-spacing:-.5px}
+  .logo span{background:var(--fire);-webkit-background-clip:text;background-clip:text;color:transparent}
+  .sub{color:var(--mut);margin:4px 0 22px}
+  .card{background:var(--card);border:1px solid var(--line);border-radius:20px;padding:18px;margin-bottom:14px;backdrop-filter:blur(8px)}
+  label{display:block;font-size:.82rem;color:var(--mut);margin:12px 0 6px}
+  input,select,textarea{width:100%;padding:13px 14px;border-radius:13px;border:1px solid var(--line);
+    background:rgba(0,0,0,.35);color:var(--txt);font-size:1rem;outline:none}
+  input:focus,select:focus,textarea:focus{border-color:#ff7a18}
+  button{border:0;cursor:pointer;font-weight:700;border-radius:13px;padding:13px 16px;font-size:.98rem;color:#fff;background:var(--fire)}
+  button:active{transform:scale(.98)}
+  .btn-full{width:100%;margin-top:16px}
+  .btn-ghost{background:rgba(255,255,255,.08);border:1px solid var(--line)}
+  .btn-sm{padding:8px 12px;font-size:.85rem;border-radius:10px}
+  .btn-ok{background:rgba(46,230,168,.16);color:var(--ok);border:1px solid rgba(46,230,168,.4)}
+  .btn-bad{background:rgba(255,84,112,.14);color:var(--bad);border:1px solid rgba(255,84,112,.4)}
+  .grid{display:grid;grid-template-columns:1fr 1fr;gap:12px}
+  .stat{background:var(--card);border:1px solid var(--line);border-radius:20px;padding:18px}
+  .stat b{font-size:2.1rem;display:block}
+  .stat span{color:var(--mut);font-size:.85rem}
+  .row{display:flex;align-items:center;gap:10px}
+  .grow{flex:1;min-width:0}
+  .title{font-weight:800;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .mut{color:var(--mut);font-size:.85rem}
+  .badge{font-size:.72rem;font-weight:800;padding:4px 9px;border-radius:99px;white-space:nowrap}
+  .b-pending{background:rgba(255,194,75,.16);color:var(--warn)}
+  .b-approved,.b-online{background:rgba(46,230,168,.15);color:var(--ok)}
+  .b-blocked,.b-offline{background:rgba(255,84,112,.14);color:var(--bad)}
+  .chips{display:flex;gap:8px;flex-wrap:wrap;margin-bottom:14px}
+  .chip{padding:9px 14px;border-radius:99px;background:rgba(255,255,255,.07);border:1px solid var(--line);color:var(--txt);font-size:.88rem}
+  .chip.on{background:var(--fire);border-color:transparent}
+  nav{position:fixed;left:12px;right:12px;bottom:calc(12px + env(safe-area-inset-bottom));max-width:536px;margin:auto;
+      display:flex;background:rgba(22,16,32,.92);border:1px solid var(--line);border-radius:20px;padding:8px;backdrop-filter:blur(12px);z-index:10}
+  nav button{flex:1;background:transparent;color:var(--mut);padding:10px 2px;font-size:.8rem;border-radius:14px}
+  nav button.on{background:var(--fire);color:#fff}
+  .hidden{display:none!important}
+  #toast{position:fixed;left:50%;transform:translateX(-50%);bottom:96px;background:#241a33;border:1px solid var(--line);
+         padding:12px 18px;border-radius:14px;z-index:20;opacity:0;pointer-events:none;transition:.25s;max-width:90vw;text-align:center}
+  #toast.show{opacity:1}
+  .seg{display:flex;background:rgba(0,0,0,.35);border:1px solid var(--line);border-radius:13px;padding:4px;gap:4px}
+  .seg button{flex:1;background:transparent;color:var(--mut);padding:10px}
+  .seg button.on{background:var(--fire);color:#fff}
+
+  /* ===== aba lateral (menu / ponte Termux) ===== */
+  #drawer-btn{position:fixed;top:16px;right:16px;z-index:40;width:48px;height:48px;border-radius:15px;
+    background:rgba(22,16,32,.92);border:1px solid var(--line);font-size:1.25rem;padding:0}
+  #drawer-overlay{position:fixed;inset:0;background:rgba(0,0,0,.55);z-index:45;opacity:0;pointer-events:none;transition:.25s}
+  #drawer-overlay.open{opacity:1;pointer-events:auto}
+  #drawer{position:fixed;top:0;right:0;bottom:0;width:min(86vw,340px);z-index:50;overflow-y:auto;
+    background:#171021;border-left:1px solid var(--line);padding:22px 18px 40px;
+    transform:translateX(105%);transition:transform .28s ease}
+  #drawer.open{transform:translateX(0)}
+  #drawer h3{margin:22px 0 8px;font-size:1rem}
+  #drawer pre{background:rgba(0,0,0,.45);border:1px solid var(--line);border-radius:13px;padding:12px;
+    font-size:.74rem;white-space:pre-wrap;word-break:break-all;color:#ffd9c2;margin-bottom:8px}
+  .drawer-close{float:right;background:rgba(255,255,255,.08);border:1px solid var(--line);
+    width:38px;height:38px;border-radius:12px;padding:0}
+</style>
+</head>
+<body>
+<button id="drawer-btn" onclick="toggleDrawer(true)" aria-label="Abrir menu">☰</button>
+<div id="drawer-overlay" onclick="toggleDrawer(false)"></div>
+<aside id="drawer">
+  <button class="drawer-close" onclick="toggleDrawer(false)">✕</button>
+  <div class="logo" style="font-size:1.4rem">ydra<span>fire</span> 🔥</div>
+  <p class="mut">Painel do administrador</p>
+
+  <h3>🔌 Ponte com o servidor</h3>
+  <p class="mut">Endereço da API (Termux do admin):</p>
+  <label>Servidor</label>
+  <input id="drawer-api" placeholder="http://192.168.0.10:5000" inputmode="url">
+  <button class="btn-full" onclick="saveDrawerApi()">Salvar e testar conexão</button>
+  <p class="mut" id="conn-status" style="margin-top:10px">Status: não testado</p>
+
+  <h3>🖥️ Servidor no Termux (a ponte)</h3>
+  <p class="mut" style="margin-bottom:10px">O Termux é o servidor: é ele que guarda usuários, aprovações e os produtos da loja. Copia, cola no Termux e deixa rodando.</p>
+  <pre id="drawer-cmds">pkg update -y && pkg install -y git python
+git clone https://github.com/ydrachofs/Ydrafire.git
+cd Ydrafire/backend
+ADMIN_PASSWORD='troca-essa-senha' bash setup_server.sh</pre>
+  <button class="btn-full" onclick="copyText(document.getElementById('drawer-cmds').textContent)">📋 Copiar comandos</button>
+  <button class="btn-ghost btn-full" onclick="copyText(CMD_UPDATE)">📋 Copiar comando de atualizar o servidor</button>
+
+  <h3>ℹ️ Como funciona</h3>
+  <p class="mut">Você aprova usuários e publica produtos aqui no painel → fica salvo no Termux → o app das pessoas busca tudo atualizado pela API.</p>
+</aside>
+
+<div class="wrap">
+  <!-- LOGIN -->
+  <section id="view-login">
+    <div class="logo">ydra<span>fire</span> 🔥</div>
+    <p class="sub">Painel do administrador</p>
+    <div class="card">
+      <label>Endereço do servidor (API)</label>
+      <input id="api-url" placeholder="http://192.168.0.10:5000" inputmode="url">
+      <label>Usuário admin</label>
+      <input id="admin-user" value="admin" autocomplete="username">
+      <label>Senha mestra</label>
+      <input id="admin-pass" type="password" autocomplete="current-password">
+      <button class="btn-full" onclick="login()">Entrar</button>
+    </div>
+  </section>
+
+  <!-- APP -->
+  <section id="view-app" class="hidden">
+    <div class="row" style="margin-bottom:18px">
+      <div class="grow"><div class="logo" style="font-size:1.5rem">ydra<span>fire</span> 🔥</div>
+      <div class="mut" id="api-label"></div></div>
+      <button class="btn-ghost btn-sm" onclick="logout()">Sair</button>
+    </div>
+
+    <div id="tab-dashboard">
+      <div class="grid">
+        <div class="stat"><b id="st-online">–</b><span>🟢 Online agora</span></div>
+        <div class="stat"><b id="st-users">–</b><span>👥 Total de usuários</span></div>
+        <div class="stat"><b id="st-pending">–</b><span>⏳ Pendentes</span></div>
+        <div class="stat"><b id="st-downloads">–</b><span>⬇️ Downloads</span></div>
+        <div class="stat"><b id="st-items">–</b><span>📦 Itens na loja</span></div>
+        <div class="stat"><b id="st-nodes">–</b><span>🌐 Nós online</span></div>
+      </div>
+    </div>
+
+    <div id="tab-users" class="hidden">
+      <div class="chips" id="user-filters">
+        <button class="chip on" data-f="pending">Pendentes</button>
+        <button class="chip" data-f="approved">Aprovados</button>
+        <button class="chip" data-f="blocked">Bloqueados</button>
+        <button class="chip" data-f="all">Todos</button>
+      </div>
+      <div id="users-list"></div>
+    </div>
+
+    <div id="tab-store" class="hidden">
+      <div class="card">
+        <div class="title" style="margin-bottom:4px">Publicar item</div>
+        <label>Título</label><input id="it-title" placeholder="Ex.: Meu App">
+        <label>Categoria</label>
+        <select id="it-category"><option>APK</option><option>Arquivo</option><option>Link</option><option>Script</option></select>
+        <label>Versão</label><input id="it-version" value="1.0">
+        <label>Descrição</label><textarea id="it-desc" rows="2" placeholder="Sobre o item..."></textarea>
+        <label>Origem</label>
+        <div class="seg">
+          <button id="seg-link" class="on" onclick="setSource('link')">🔗 Link</button>
+          <button id="seg-file" onclick="setSource('file')">📁 Upload</button>
+        </div>
+        <div id="src-link"><label>URL</label><input id="it-url" placeholder="https://..." inputmode="url"></div>
+        <div id="src-file" class="hidden"><label>Arquivo</label><input id="it-file" type="file"></div>
+        <button class="btn-full" onclick="publish()">Publicar</button>
+      </div>
+      <div id="items-list"></div>
+    </div>
+
+    <div id="tab-nodes" class="hidden"><div id="nodes-list"></div></div>
+  </section>
+</div>
+
+<nav id="bottom-nav" class="hidden">
+  <button data-tab="dashboard" class="on">📊<br>Início</button>
+  <button data-tab="users">👥<br>Usuários</button>
+  <button data-tab="store">🛍️<br>Loja</button>
+  <button data-tab="nodes">🌐<br>Intranet</button>
+</nav>
+<div id="toast"></div>
+
+<script>
+const $ = id => document.getElementById(id);
+let api = localStorage.getItem('ydra_api') || '';
+let token = localStorage.getItem('ydra_admin_token') || '';
+let userFilter = 'pending', source = 'link', timer = null;
+$('api-url').value = api;
+
+function toast(msg){ const t=$('toast'); t.textContent=msg; t.classList.add('show');
+  setTimeout(()=>t.classList.remove('show'),2600); }
+function esc(s){ return String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c])); }
+async function req(path, opts={}){
+  const r = await fetch(api.replace(/\/$/,'')+path, {...opts,
+    headers:{'Authorization':'Bearer '+token, ...(opts.headers||{})}});
+  const data = await r.json().catch(()=>({}));
+  if(!r.ok) throw new Error(data.error || ('Erro '+r.status));
+  return data;
+}
+async function login(){
+  api = $('api-url').value.trim().replace(/\/$/,'');
+  if(!api) return toast('Informe o endereço do servidor');
+  localStorage.setItem('ydra_api', api);
+  try{
+    const r = await fetch(api+'/api/admin/login',{method:'POST',
+      headers:{'Content-Type':'application/json'},
+      body:JSON.stringify({username:$('admin-user').value.trim(),password:$('admin-pass').value})});
+    const data = await r.json();
+    if(!r.ok) throw new Error(data.error||'Falha no login');
+    token = data.token; localStorage.setItem('ydra_admin_token', token);
+    enter();
+  }catch(e){ toast('❌ '+e.message); }
+}
+function logout(){ token=''; localStorage.removeItem('ydra_admin_token'); location.reload(); }
+function enter(){
+  $('view-login').classList.add('hidden'); $('view-app').classList.remove('hidden');
+  $('bottom-nav').classList.remove('hidden'); $('api-label').textContent = api;
+  refreshAll(); clearInterval(timer); timer=setInterval(refreshAll,10000);
+}
+document.querySelectorAll('#bottom-nav button').forEach(b=>b.onclick=()=>{
+  document.querySelectorAll('#bottom-nav button').forEach(x=>x.classList.toggle('on',x===b));
+  ['dashboard','users','store','nodes'].forEach(t=>$('tab-'+t).classList.toggle('hidden',t!==b.dataset.tab));
+  refreshAll();
+});
+document.querySelectorAll('#user-filters .chip').forEach(c=>c.onclick=()=>{
+  document.querySelectorAll('#user-filters .chip').forEach(x=>x.classList.toggle('on',x===c));
+  userFilter=c.dataset.f; loadUsers();
+});
+function setSource(s){ source=s;
+  $('seg-link').classList.toggle('on',s==='link'); $('seg-file').classList.toggle('on',s==='file');
+  $('src-link').classList.toggle('hidden',s!=='link'); $('src-file').classList.toggle('hidden',s!=='file');
+}
+async function refreshAll(){ try{ await Promise.all([loadStats(),loadUsers(),loadItems(),loadNodes()]); }
+  catch(e){ toast('❌ '+e.message); } }
+async function loadStats(){ const s=await req('/api/admin/stats');
+  $('st-online').textContent=s.online_users; $('st-users').textContent=s.total_users;
+  $('st-pending').textContent=s.pending_users; $('st-downloads').textContent=s.total_downloads;
+  $('st-items').textContent=s.total_items; $('st-nodes').textContent=s.online_nodes+'/'+s.total_nodes;
+}
+async function loadUsers(){ const {users}=await req('/api/admin/users');
+  const list=users.filter(u=>userFilter==='all'||u.status===userFilter);
+  $('users-list').innerHTML=list.length?list.map(u=>`
+    <div class="card"><div class="row">
+      <div class="grow"><div class="title">${u.online?'🟢':'⚪'} ${esc(u.username)}</div>
+      <div class="mut">📱 ${esc(u.device_id||'sem device')} · desde ${new Date(u.created_at*1000).toLocaleDateString('pt-BR')}</div></div>
+      <span class="badge b-${u.status}">${{pending:'Pendente',approved:'Aprovado',blocked:'Bloqueado'}[u.status]}</span>
+    </div>
+    <div class="row" style="margin-top:12px">
+      ${u.status!=='approved'?`<button class="btn-ok btn-sm grow" onclick="setStatus(${u.id},'approved')">✅ Aprovar</button>`:''}
+      ${u.status!=='blocked'?`<button class="btn-bad btn-sm grow" onclick="setStatus(${u.id},'blocked')">🚫 Bloquear</button>`:''}
+      <button class="btn-ghost btn-sm" onclick="delUser(${u.id},'${esc(u.username)}')">🗑️</button>
+    </div></div>`).join(''):'<div class="card mut">Nenhum usuário aqui.</div>';
+}
+async function setStatus(id,status){ try{
+  await req(`/api/admin/users/${id}/status`,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({status})});
+  toast('✅ Atualizado'); refreshAll(); }catch(e){ toast('❌ '+e.message); } }
+async function delUser(id,name){ if(!confirm('Excluir '+name+'?'))return;
+  try{ await req('/api/admin/users/'+id,{method:'DELETE'}); toast('🗑️ Excluído'); refreshAll(); }
+  catch(e){ toast('❌ '+e.message); } }
+async function publish(){
+  const fd=new FormData();
+  fd.append('title',$('it-title').value.trim()); fd.append('category',$('it-category').value);
+  fd.append('version',$('it-version').value.trim()||'1.0'); fd.append('description',$('it-desc').value.trim());
+  if(source==='link') fd.append('url',$('it-url').value.trim());
+  else { const f=$('it-file').files[0]; if(!f) return toast('Escolha um arquivo'); fd.append('file',f); }
+  try{ await req('/api/admin/items',{method:'POST',body:fd});
+    toast('🎉 Item publicado!'); $('it-title').value=''; $('it-desc').value=''; $('it-url').value=''; refreshAll();
+  }catch(e){ toast('❌ '+e.message); }
+}
+const icons={APK:'📱',Arquivo:'📦',Link:'🔗',Script:'💻'};
+async function loadItems(){ const {items}=await req('/api/admin/items');
+  $('items-list').innerHTML=items.length?items.map(i=>`
+    <div class="card"><div class="row"><div style="font-size:1.8rem">${icons[i.category]||'📦'}</div>
+    <div class="grow"><div class="title">${esc(i.title)}</div>
+    <div class="mut">${esc(i.category)} · v${esc(i.version)} · ⬇️ ${i.downloads}</div></div>
+    <button class="btn-bad btn-sm" onclick="delItem(${i.id})">Excluir</button></div></div>`).join('')
+    :'<div class="card mut">Nenhum item publicado ainda.</div>';
+}
+async function delItem(id){ if(!confirm('Excluir este item?'))return;
+  try{ await req('/api/admin/items/'+id,{method:'DELETE'}); toast('🗑️ Excluído'); refreshAll(); }
+  catch(e){ toast('❌ '+e.message); } }
+async function loadNodes(){ const {nodes}=await req('/api/admin/nodes');
+  $('nodes-list').innerHTML=nodes.length?nodes.map(n=>`
+    <div class="card"><div class="row"><div class="grow">
+      <div class="title">🌐 ${esc(n.name)}</div>
+      <div class="mut">${esc(n.shared_type)} · dono: ${esc(n.username||'')}</div>
+      <div class="mut" style="word-break:break-all">${esc(n.address)}</div></div>
+      <span class="badge ${n.online?'b-online':'b-offline'}">${n.online?'Online':'Offline'}</span></div>
+    <button class="btn-bad btn-sm" style="margin-top:12px" onclick="delNode(${n.id})">Remover nó</button></div>`).join('')
+    :'<div class="card mut">Nenhum nó registrado na intranet.</div>';
+}
+async function delNode(id){ if(!confirm('Remover este nó?'))return;
+  try{ await req('/api/nodes/'+id,{method:'DELETE'}); toast('🗑️ Nó removido'); refreshAll(); }
+  catch(e){ toast('❌ '+e.message); } }
+if(token && api) enter();
+
+/* ===== aba lateral / ponte Termux ===== */
+const CMD_UPDATE = "cd ~/Ydrafire && git pull && cd backend && ADMIN_PASSWORD='troca-essa-senha' bash setup_server.sh";
+function toggleDrawer(open){
+  document.getElementById('drawer').classList.toggle('open', open);
+  document.getElementById('drawer-overlay').classList.toggle('open', open);
+  if(open) document.getElementById('drawer-api').value = api;
+}
+async function copyText(text){
+  try{ await navigator.clipboard.writeText(text.trim()); toast('📋 Copiado! Cola no Termux.'); }
+  catch(e){ prompt('Copie:', text.trim()); }
+}
+async function saveDrawerApi(){
+  api = document.getElementById('drawer-api').value.trim().replace(/\/$/,'');
+  localStorage.setItem('ydra_api', api);
+  const el = document.getElementById('conn-status');
+  const mainInput = document.getElementById('api-url'); if(mainInput) mainInput.value = api;
+  if(!api){ el.textContent = 'Status: informe o endereço'; return; }
+  el.textContent = 'Status: testando...';
+  try{
+    const r = await fetch(api + '/api/health');
+    const d = await r.json();
+    el.textContent = d.ok ? 'Status: 🟢 conectado ao Termux!' : 'Status: 🔴 resposta estranha';
+    if(d.ok) toast('🟢 Ponte criada com o Termux!');
+  }catch(e){ el.textContent = 'Status: 🔴 sem conexão (servidor ligado? IP certo?)'; }
+}
+</script>
+</body>
+</html>

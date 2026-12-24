@@ -32,8 +32,9 @@ na mesma rede Wi-Fi (`http://192.168.x.x:5000`) ou um túnel
 "Endereço do servidor" dentro dos apps — fica salvo no aparelho.
 
 ### 2. APK Admin e APK Usuário
-Abra `admin/admin.html` e `user/user.html` no seu conversor
-HTML → APK (WebView). São arquivos únicos, sem build.
+Use a pasta `apk/`: `apk/admin/index.html` vira o APK do admin e
+`apk/user/index.html` vira o APK das pessoas. Cada um é um arquivo
+único com tudo dentro (HTML+CSS+JS), sem build. Detalhes em `apk/README.md`.
 
 ### 3. Nó do usuário (intranet)
 No app do usuário, aba **Intranet**: cadastre o nó e toque em
