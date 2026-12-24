@@ -15,8 +15,9 @@ if ! command -v python >/dev/null 2>&1; then
   pkg update -y && pkg install -y python
 fi
 
-python -m pip install --upgrade pip
-python -m pip install flask flask-cors requests
+# No Termux NÃO se atualiza o pip (ele bloqueia). Instala só as dependências.
+python -m pip install flask flask-cors requests || \
+  python -m pip install --break-system-packages flask flask-cors requests
 
 export ADMIN_USERNAME="${ADMIN_USERNAME:-admin}"
 export ADMIN_PASSWORD="${ADMIN_PASSWORD:-ydrafire123}"
