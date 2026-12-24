@@ -7,12 +7,7 @@ import { runSearch, rankImported, buildExternalCommand } from '../../services/se
 import { scannerHistory, scannerFavorites } from './history.js';
 import { renderScannerView } from './view.js';
 
-const TERMUX_CODE = [
-  'pkg install -y git python',
-  'if [ -d Ydrafire/.git ]; then cd Ydrafire && git pull; else git clone https://github.com/ydrachofs/Ydrafire.git && cd Ydrafire; fi',
-  'termux-wake-lock',
-  'python termux/scanner_server.py',
-].join('\n');
+import { TERMUX_FULL_COMMAND as TERMUX_CODE } from '../../services/termux-command.js';
 const DEFAULT_ENDPOINT = 'http://127.0.0.1:8765/search';
 
 export const scannerTab = {
