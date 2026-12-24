@@ -1,5 +1,5 @@
 (() => {
-  // js/core/event-bus.js
+  // event-bus.js
   var listeners = /* @__PURE__ */ new Map();
   var bus = {
     on(event, fn) {
@@ -24,7 +24,7 @@
   };
   var EVENTS = { TOAST: "toast", TAB_CHANGED: "tab:changed", STORE_CHANGED: "store:changed" };
 
-  // js/core/store.js
+  // store.js
   var KEY = "ydrafire-store-v1";
   var state = load();
   var saveTimer = null;
@@ -76,7 +76,7 @@
     flush
   };
 
-  // js/services/ai-providers.js
+  // ai-providers.js
   var PROVIDERS = {
     groq: {
       label: "Groq (gr\xE1tis)",
@@ -115,7 +115,7 @@
     custom: { label: "Personalizado / proxy pr\xF3prio", baseUrl: "", keyUrl: "", models: [] }
   };
 
-  // js/services/ai-client.js
+  // ai-client.js
   function getAiConfig() {
     var _a;
     const provider = store.get("ai.provider", "groq");
@@ -218,7 +218,7 @@
     return ((_b = data.data) != null ? _b : []).map((m) => m.id).filter(Boolean).sort();
   }
 
-  // js/services/persona-api.js
+  // persona-api.js
   var PersonaApiError = class extends Error {
     constructor(message, { status = 0, retryable = false } = {}) {
       super(message);
@@ -284,7 +284,7 @@
     throw lastError;
   }
 
-  // js/tabs/ia/prompts.js
+  // ia-prompts.js
   var ROLES = {
     cidadao: { label: "Cidad\xE3o", prompt: "Voc\xEA \xE9 um cidad\xE3o comum brasileiro, com nome, idade, profiss\xE3o e hist\xF3ria de vida plaus\xEDveis, participando de uma simula\xE7\xE3o de treinamento. Fale como uma pessoa real falaria: natural, com pausas, emo\xE7\xF5es e imperfei\xE7\xF5es \u2014 nada de tom rob\xF3tico ou formal demais." },
     advogado: { label: "Advogado", prompt: "Voc\xEA \xE9 um advogado brasileiro experiente participando de uma simula\xE7\xE3o de treinamento. Argumente com base jur\xEDdica plaus\xEDvel, seja articulado e estrat\xE9gico, proteja os interesses do seu cliente e questione pontos fracos da outra parte." },
@@ -309,7 +309,7 @@
     ].filter(Boolean).join("\n\n");
   }
 
-  // js/tabs/ia/config.js
+  // ia-config.js
   var IA_CONFIG = {
     defaultEndpoint: "",
     // ex.: https://seu-proxy.exemplo.com/persona
@@ -319,7 +319,7 @@
     // mensagens guardadas localmente
   };
 
-  // js/tabs/ia/view.js
+  // ia-view.js
   var esc = (s) => String(s != null ? s : "").replace(
     /[&<>"']/g,
     (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]
@@ -389,7 +389,7 @@
     };
   }
 
-  // js/tabs/ia/index.js
+  // ia-index.js
   var iaTab = {
     id: "ia",
     label: "IA Persona",
@@ -468,7 +468,7 @@
     }
   };
 
-  // js/core/clipboard.js
+  // clipboard.js
   async function copyText(text) {
     var _a;
     try {
@@ -496,7 +496,7 @@
     }
   }
 
-  // js/services/command-builder.js
+  // command-builder.js
   var shQuote = (s) => `'${String(s).replaceAll("'", `'\\''`)}'`;
   function parseGithubUrl(raw) {
     let u;
@@ -524,7 +524,7 @@
     ].join("\n");
   }
 
-  // js/services/termux-command.js
+  // termux-command.js
   var TERMUX_FULL_COMMAND = [
     "# ===== Ydrafire: instala\xE7\xE3o completa no Termux =====",
     "pkg update -y && pkg upgrade -y",
@@ -542,7 +542,7 @@
   ].join("\n");
   var TERMUX_BATTERY_TIP = 'Se o Android ainda matar o Termux: Configura\xE7\xF5es > Apps > Termux > Bateria > "Sem restri\xE7\xF5es" e permita "Executar em segundo plano". Em Samsung/Xiaomi, tamb\xE9m tire o Termux da lista de apps em suspens\xE3o.';
 
-  // js/tabs/comandos/view.js
+  // comandos-view.js
   function renderComandosView(root, state2, handlers) {
     root.innerHTML = `
   <section class="fade-up">
@@ -599,7 +599,7 @@
     };
   }
 
-  // js/tabs/comandos/index.js
+  // comandos-index.js
   var comandosTab = {
     id: "comandos",
     label: "Comandos",
@@ -641,7 +641,7 @@
     }
   };
 
-  // js/services/scoring-schema.js
+  // scoring-schema.js
   var MIN_SCORE = 4;
   var clampScore = (v) => {
     const n = Number(v);
@@ -716,7 +716,7 @@
     return { results: top, totalEvaluated: unique.length, belowMinimum: unique.length - valid.length };
   }
 
-  // js/services/search-engine.js
+  // search-engine.js
   async function aiExpand(query, filters, signal) {
     const text = await chatCompletion({ signal, json: true, messages: [
       { role: "system", content: 'Voc\xEA estrutura inten\xE7\xF5es de busca. Responda SOMENTE JSON: {"keywords":["..."],"exclusions":["..."],"weights":{"relevance":0.5,"objective":0.25,"source":0.15,"freshness":0.1}}' },
@@ -959,7 +959,7 @@ Itens: ${JSON.stringify(items.map(({ title, url, source, snippet, publishedAt })
     };
   }
 
-  // js/tabs/scanner/history.js
+  // scanner-history.js
   var MAX_HISTORY = 20;
   var scannerHistory = {
     list: () => store.get("scanner.history", []),
@@ -986,7 +986,7 @@ Itens: ${JSON.stringify(items.map(({ title, url, source, snippet, publishedAt })
     }
   };
 
-  // js/tabs/scanner/view.js
+  // scanner-view.js
   var esc2 = (s) => String(s != null ? s : "").replace(
     /[&<>"']/g,
     (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]
@@ -1158,7 +1158,7 @@ Itens: ${JSON.stringify(items.map(({ title, url, source, snippet, publishedAt })
     };
   }
 
-  // js/tabs/scanner/index.js
+  // scanner-index.js
   var DEFAULT_ENDPOINT = "http://127.0.0.1:8765/search";
   var scannerTab = {
     id: "scanner",
@@ -1325,7 +1325,7 @@ Itens: ${JSON.stringify(items.map(({ title, url, source, snippet, publishedAt })
     }
   };
 
-  // js/tabs/config/view.js
+  // config-view.js
   var esc3 = (s) => String(s != null ? s : "").replace(
     /[&<>"']/g,
     (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]
@@ -1412,7 +1412,7 @@ Itens: ${JSON.stringify(items.map(({ title, url, source, snippet, publishedAt })
     };
   }
 
-  // js/tabs/config/index.js
+  // config-index.js
   var configTab = {
     id: "config",
     label: "Ajustes",
@@ -1481,7 +1481,7 @@ Itens: ${JSON.stringify(items.map(({ title, url, source, snippet, publishedAt })
     }
   };
 
-  // js/main.js
+  // main.js
   var TABS = [iaTab, scannerTab, comandosTab, configTab];
   var mountEl = document.getElementById("tab-mount");
   var barEl = document.getElementById("tab-bar");
@@ -1489,7 +1489,7 @@ Itens: ${JSON.stringify(items.map(({ title, url, source, snippet, publishedAt })
   var active = null;
   var unmount = null;
   var toastTimer = null;
-  document.getElementById("shell-header").innerHTML = '<div class="logo"><img class="logo-icon" src="./assets/icon.svg" alt="">ydra<b>fire</b><small>app modular</small></div>';
+  document.getElementById("shell-header").innerHTML = '<div class="logo"><img class="logo-icon" src="./icon.svg" alt="">ydra<b>fire</b><small>app modular</small></div>';
   barEl.innerHTML = TABS.map((t) => `<button data-tab="${t.id}"><span class="ico">${t.icon}</span>${t.label}</button>`).join("");
   barEl.addEventListener("click", (e) => {
     var _a;
