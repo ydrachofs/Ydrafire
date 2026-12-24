@@ -4,7 +4,7 @@ O projeto já está estruturado para conversor HTML→APK (WebView):
 `index.html`, `app.js` e `app.css` soltos na raiz (script clássico, sem
 ES Modules — o HTML to APK Builder bloqueia módulos via file:// e dava
 tela preta), ícone SVG em `` e `manifest.webmanifest`.
-O código-fonte modular continua em `css/` e `js/`; `app.js`/`app.css`
+O código-fonte modular fica solto na raiz; `app.js`/`app.css`
 são a versão empacotada dele. Só o Termux fica em pasta: `termux/`.
 
 ## Passo a passo (conversor HTML para APK)
@@ -34,7 +34,6 @@ executar em segundo plano (Samsung/Xiaomi: tire da suspensão de apps).
 ## Estrutura
 ```
 index.html  manifest.webmanifest   (ícones)
-css/        base · shell · tabs/*
-js/         main · core/ · services/ · tabs/{ia,scanner,comandos,config}
+arquivos do app soltos na raiz (index.html, app.js, app.css, módulos, icon.svg)
 termux/     scanner_server.py · setup.sh
 ```

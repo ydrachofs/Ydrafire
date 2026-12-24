@@ -6,10 +6,8 @@ como APK Android via wrapper HTML-para-APK (WebView). Só caminhos relativos.
 ## Estrutura
 ```
 index.html                  casca mínima (mount points)
-css/                        base.css · shell.css · tabs/<aba>.css
-js/main.js                  bootstrap, registro de abas, ciclo de vida
-js/core/                    event-bus.js · store.js · clipboard.js
-js/services/                persona-api.js · command-builder.js
+Arquivos do app soltos na raiz: index.html, app.js, app.css, icon.svg e os módulos
+(main.js, *-index.js, *-view.js, services e core com nome próprio).
                             search-engine.js · scoring-schema.js
 js/tabs/ia/                 index.js (controller) · view.js · prompts.js · config.js
 js/tabs/scanner/            index.js · view.js · history.js
@@ -50,6 +48,5 @@ automática). Endpoint padrão: `http://127.0.0.1:8765/search`.
   e o botão voltar navega entre abas sem perder a conversa.
 
 ## Nova aba
-Crie `js/tabs/<nome>/{index.js,view.js}` exportando `{id,label,icon,mount}`
-(mount retorna a função de unmount), um `css/tabs/<nome>.css` e registre em
-`js/main.js`.
+Crie `<nome>-index.js` e `<nome>-view.js` na raiz exportando `{id,label,icon,mount}`
+(mount retorna a função de unmount), um `<nome>.css` e registre em `main.js`.
