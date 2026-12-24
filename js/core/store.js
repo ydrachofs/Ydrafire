@@ -19,8 +19,9 @@ function flush() {
 }
 function scheduleSave() { clearTimeout(saveTimer); saveTimer = setTimeout(flush, 250); }
 
-document.addEventListener('visibilitychange', () => { if (document.hidden) flush(); });
-window.addEventListener('pagehide', flush);
+if (typeof document !== 'undefined')
+  document.addEventListener('visibilitychange', () => { if (document.hidden) flush(); });
+if (typeof window !== 'undefined') window.addEventListener('pagehide', flush);
 
 export const store = {
   get(path, fallback) {

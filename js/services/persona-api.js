@@ -13,8 +13,16 @@ const sleep = (ms, signal) => new Promise((res, rej) => {
   signal?.addEventListener('abort', () => { clearTimeout(t); rej(signal.reason); }, { once: true });
 });
 
+import { aiConfigured, chatCompletion } from './ai-client.js';
+
 export async function sendPersonaMessage({ endpoint, system, messages, signal, timeoutMs = 30000, retries = 2 }) {
-  if (!endpoint) throw new PersonaApiError('Configure o endpoint da IA nas opções da aba.');
+  // Prioridade: provedor/chave/modelo da aba Ajustes; senão, endpoint proxy.
+  if (aiConfigured()) {
+    return chatCompletion({ signal, timeoutMs, retries,
+      messages: [{ role: 'system', content: system }, ...messages] });
+  }
+  if (!endpoint) throw new PersonaApiError(
+    'Configure provedor, API Key e modelo na aba Ajustes ⚙️ (ou um endpoint proxy aqui).');
   let lastError;
   for (let attempt = 0; attempt <= retries; attempt++) {
     const ctrl = new AbortController();

@@ -4,8 +4,10 @@ import { bus, EVENTS } from './core/event-bus.js';
 import { store } from './core/store.js';
 import { iaTab } from './tabs/ia/index.js';
 import { comandosTab } from './tabs/comandos/index.js';
+import { scannerTab } from './tabs/scanner/index.js';
+import { configTab } from './tabs/config/index.js';
 
-const TABS = [iaTab, comandosTab]; // novas abas: importar e acrescentar aqui
+const TABS = [iaTab, scannerTab, comandosTab, configTab]; // novas abas: importar e acrescentar aqui
 const mountEl = document.getElementById('tab-mount');
 const barEl = document.getElementById('tab-bar');
 const toastEl = document.getElementById('toast');

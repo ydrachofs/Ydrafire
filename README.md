@@ -10,8 +10,13 @@ css/                        base.css · shell.css · tabs/<aba>.css
 js/main.js                  bootstrap, registro de abas, ciclo de vida
 js/core/                    event-bus.js · store.js · clipboard.js
 js/services/                persona-api.js · command-builder.js
+                            search-engine.js · scoring-schema.js
 js/tabs/ia/                 index.js (controller) · view.js · prompts.js · config.js
+js/tabs/scanner/            index.js · view.js · history.js
 js/tabs/comandos/           index.js · view.js
+js/tabs/config/             index.js · view.js  (provedor, API Key, modelo)
+js/services/ai-client.js    cliente OpenAI-compatível compartilhado
+js/services/ai-providers.js Groq · Gemini · OpenRouter · Cerebras · Mistral
 ```
 
 ## Abas
