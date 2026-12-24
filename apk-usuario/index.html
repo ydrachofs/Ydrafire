@@ -211,7 +211,7 @@ $('api-url').value = api;
 function toast(m){ const t=$('toast'); t.textContent=m; t.classList.add('show');
   setTimeout(()=>t.classList.remove('show'),2800); }
 function esc(s){ return String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c])); }
-function saveApi(){ api=$('api-url').value.trim().replace(/\/$/,'');
+function saveApi(){ api=$('api-url').value.trim().replace(/[`'"\s]+$/,'').replace(/\/$/,'');
   localStorage.setItem('ydra_api',api); toast('✅ Servidor salvo'); }
 function setMode(m){ mode=m;
   $('seg-login').classList.toggle('on',m==='login');
@@ -357,7 +357,7 @@ async function copyText(text){
   catch(e){ prompt('Copie:', text.trim()); }
 }
 async function saveDrawerApi(){
-  api = document.getElementById('drawer-api').value.trim().replace(/\/$/,'');
+  api = document.getElementById('drawer-api').value.trim().replace(/[`'"\s]+$/,'').replace(/\/$/,'');
   localStorage.setItem('ydra_api', api);
   const el = document.getElementById('conn-status');
   const mainInput = document.getElementById('api-url'); if(mainInput) mainInput.value = api;

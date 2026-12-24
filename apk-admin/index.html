@@ -218,7 +218,7 @@ async function req(path, opts={}){
   return data;
 }
 async function login(){
-  api = $('api-url').value.trim().replace(/\/$/,'');
+  api = $('api-url').value.trim().replace(/[`'"\s]+$/,'').replace(/\/$/,'');
   if(!api) return toast('Informe o endereço do servidor');
   localStorage.setItem('ydra_api', api);
   try{
@@ -326,7 +326,7 @@ async function copyText(text){
   catch(e){ prompt('Copie:', text.trim()); }
 }
 async function saveDrawerApi(){
-  api = document.getElementById('drawer-api').value.trim().replace(/\/$/,'');
+  api = document.getElementById('drawer-api').value.trim().replace(/[`'"\s]+$/,'').replace(/\/$/,'');
   localStorage.setItem('ydra_api', api);
   const el = document.getElementById('conn-status');
   const mainInput = document.getElementById('api-url'); if(mainInput) mainInput.value = api;
