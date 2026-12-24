@@ -49,6 +49,18 @@ export function renderScannerView(root, state, handlers) {
       </div>
       <p class="muted" data-r="status"></p>
     </div>
+    <div class="card">
+      <h3 style="margin:4px 0">📱 Servidor do Buscador no Termux
+        <span data-r="conn" class="scan-tag">verificando…</span></h3>
+      <p class="muted">A varredura roda neste servidor Python (só biblioteca padrão,
+      sem instalar nada). Cola o bloco abaixo no Termux e deixa ele rodando —
+      o app reconecta sozinho se o ping cair.</p>
+      <div class="cmd-output" data-r="termux-code"></div>
+      <div class="row">
+        <button class="btn" data-a="copy-termux">Copiar código</button>
+        <button class="btn ghost" data-a="ping">Testar conexão</button>
+      </div>
+    </div>
     <div data-r="results"></div>
     <div class="card" data-r="history-card">
       <h3 style="margin:4px 0">🕘 Histórico</h3><div data-r="history"></div>
@@ -65,6 +77,8 @@ export function renderScannerView(root, state, handlers) {
     on(q(`[data-f="${f}"]`), 'change', (e) => handlers.onField(f, e.target.value.trim()));
   on(q('[data-a="search"]'), 'click', () => handlers.onSearch());
   on(q('[data-a="cancel"]'), 'click', () => handlers.onCancel());
+  on(q('[data-a="copy-termux"]'), 'click', () => handlers.onCopyTermux());
+  on(q('[data-a="ping"]'), 'click', () => handlers.onPing());
   on(q('[data-a="command"]'), 'click', () => handlers.onCommand());
   on(q('[data-a="import"]'), 'click', () => handlers.onImport());
 
@@ -91,6 +105,13 @@ export function renderScannerView(root, state, handlers) {
   }
 
   return {
+    setTermuxCode(code) { q('[data-r="termux-code"]').textContent = code; },
+    setConnection(online, label) {
+      const el = q('[data-r="conn"]');
+      el.textContent = label ?? (online ? '🟢 conectado' : '🔴 desconectado');
+      el.style.color = online ? 'var(--ok)' : 'var(--err)';
+      el.style.borderColor = online ? 'var(--ok)' : 'var(--err)';
+    },
     setProgress(stepId, message) {
       q('[data-r="steps"]').classList.remove('hidden');
       let reached = false;

@@ -7,13 +7,22 @@ import { runSearch, rankImported, buildExternalCommand } from '../../services/se
 import { scannerHistory, scannerFavorites } from './history.js';
 import { renderScannerView } from './view.js';
 
+const TERMUX_CODE = [
+  'pkg install -y git python',
+  'if [ -d Ydrafire/.git ]; then cd Ydrafire && git pull; else git clone https://github.com/ydrachofs/Ydrafire.git && cd Ydrafire; fi',
+  'termux-wake-lock',
+  'python termux/scanner_server.py',
+].join('\n');
+const DEFAULT_ENDPOINT = 'http://127.0.0.1:8765/search';
+
 export const scannerTab = {
   id: 'scanner', label: 'Buscador', icon: '🔍',
   mount(root) {
     let abort = null; // busca ativa (cancelada no unmount ou no botão)
+    let pingTimer = null, pingDelay = 4000, destroyed = false;
     const state = {
       query: store.get('scanner.query', ''),
-      endpoint: store.get('scanner.endpoint', ''),
+      endpoint: store.get('scanner.endpoint', DEFAULT_ENDPOINT),
       filters: store.get('scanner.filters',
         { scope: '', type: 'Qualquer', period: 'Qualquer época', limit: 50 }),
       outcome: null,
@@ -56,6 +65,10 @@ export const scannerTab = {
           store.set('scanner.filters', state.filters);
         }
       },
+      async onCopyTermux() {
+        toast(await copyText(TERMUX_CODE) ? 'Código copiado! Cola no Termux.' : 'Não consegui copiar.');
+      },
+      onPing() { pingDelay = 4000; ping(); },
       onSearch: search,
       onCancel() { abort?.abort(); view.setSearching(false); view.setProgress('done', 'Busca cancelada.'); },
       onCommand() {
@@ -99,7 +112,35 @@ export const scannerTab = {
       },
       onDeleteHistory(id) { scannerHistory.remove(id); refreshLists(); },
     });
+    // Ping resiliente: testa /health, mostra o estado e reconecta sozinho
+    // com backoff (4s -> 30s) quando a conexão cai, sem travar a aba.
+    async function ping() {
+      if (destroyed) return;
+      const base = state.endpoint.replace(/\/search\/?$/, '');
+      const ctrl = new AbortController();
+      const timer = setTimeout(() => ctrl.abort(), 3500);
+      try {
+        const r = await fetch(base + '/health', { signal: ctrl.signal, cache: 'no-store' });
+        const data = await r.json().catch(() => ({}));
+        if (!r.ok || !data.ok) throw new Error('health falhou');
+        view.setConnection(true);
+        pingDelay = 8000; // conectado: ping espaçado, economiza bateria
+      } catch {
+        view.setConnection(false, '🔴 servidor fora — reconectando…');
+        pingDelay = Math.min(30000, pingDelay * 1.6);
+      } finally {
+        clearTimeout(timer);
+        if (!destroyed) pingTimer = setTimeout(ping, pingDelay);
+      }
+    }
+    view.setTermuxCode(TERMUX_CODE);
     refreshLists();
-    return () => { abort?.abort(); view.destroy(); }; // unmount cancela busca ativa
+    ping();
+    return () => { // unmount cancela busca ativa e o ping
+      destroyed = true;
+      clearTimeout(pingTimer);
+      abort?.abort();
+      view.destroy();
+    };
   },
 };

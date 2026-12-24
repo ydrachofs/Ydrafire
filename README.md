@@ -36,6 +36,13 @@ POST { "system": "...", "messages": [{"role":"user","content":"..."}] }
 ```
 Configure a URL em "Configurar simulação" dentro da aba.
 
+## Servidor do Buscador no Termux
+A varredura roda em `termux/scanner_server.py` (só biblioteca padrão,
+sem pip): fontes em paralelo com retry/backoff, cache, keep-alive e
+deadline por fonte. Na aba Buscador aparece o bloco pronto para colar
+no Termux e o estado da conexão (ping em `/health` com reconexão
+automática). Endpoint padrão: `http://127.0.0.1:8765/search`.
+
 ## Rodar / empacotar
 - Local: sirva a pasta (`python -m http.server`) — módulos ES não rodam via `file://`.
 - APK: aponte o conversor HTML→APK para esta pasta/`index.html`, ative a
