@@ -131,9 +131,10 @@ ADMIN_PASSWORD='troca-essa-senha' bash setup_server.sh</pre>
       <label>Endereço do servidor (API)</label>
       <input id="api-url" placeholder="http://192.168.0.10:5000" inputmode="url">
       <label>Usuário admin</label>
-      <input id="admin-user" value="admin" autocomplete="username">
+      <input id="admin-user" value="admin" autocomplete="username" autocapitalize="none" autocorrect="off" spellcheck="false">
       <label>Senha mestra</label>
-      <input id="admin-pass" type="password" autocomplete="current-password">
+      <input id="admin-pass" type="password" autocomplete="current-password" autocapitalize="none" autocorrect="off" spellcheck="false">
+      <label style="display:flex;gap:8px;align-items:center;margin-top:10px"><input type="checkbox" id="mostrar-senha" style="width:auto" onchange="document.getElementById('admin-pass').type=this.checked?'text':'password'"> Mostrar senha</label>
       <button class="btn-full" onclick="login()">Entrar</button>
     </div>
   </section>

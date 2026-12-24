@@ -127,8 +127,9 @@ pip install flask flask-cors requests</pre>
         <button id="seg-login" class="on" onclick="setMode('login')">Entrar</button>
         <button id="seg-register" onclick="setMode('register')">Criar conta</button>
       </div>
-      <label>Usuário</label><input id="username" autocomplete="username">
-      <label>Senha</label><input id="password" type="password" autocomplete="current-password">
+      <label>Usuário</label><input id="username" autocomplete="username" autocapitalize="none" autocorrect="off" spellcheck="false">
+      <label>Senha</label><input id="password" type="password" autocomplete="current-password" autocapitalize="none" autocorrect="off" spellcheck="false">
+      <label style="display:flex;gap:8px;align-items:center;margin-top:10px"><input type="checkbox" id="mostrar-senha" style="width:auto" onchange="document.getElementById('password').type=this.checked?'text':'password'"> Mostrar senha</label>
       <button class="btn-full" id="auth-btn" onclick="auth()">Entrar</button>
       <details>
         <summary>⚙️ Configurar servidor</summary>
