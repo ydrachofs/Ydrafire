@@ -1,0 +1,19 @@
+#shell-header{position:sticky;top:0;z-index:10;padding:14px 18px 8px;
+  background:linear-gradient(180deg,var(--bg) 75%,transparent)}
+.logo{font-size:26px;font-weight:900;letter-spacing:-.5px}
+.logo b{background:var(--grad);-webkit-background-clip:text;background-clip:text;color:transparent}
+.logo small{font-size:12px;color:var(--muted);font-weight:600;margin-left:6px}
+#tab-mount{padding:0 16px 96px;max-width:720px;margin:0 auto}
+#tab-bar{position:fixed;left:0;right:0;bottom:0;z-index:10;display:flex;
+  background:rgba(20,14,27,.94);backdrop-filter:blur(10px);
+  border-top:1px solid var(--border);padding-bottom:env(safe-area-inset-bottom)}
+#tab-bar button{flex:1;background:none;border:0;padding:10px 4px 12px;cursor:pointer;
+  color:var(--muted);font-size:12px;font-weight:600;display:flex;flex-direction:column;
+  align-items:center;gap:2px}
+#tab-bar button .ico{font-size:20px;line-height:1}
+#tab-bar button.active{color:var(--accent)}
+#toast{position:fixed;left:50%;bottom:84px;transform:translate(-50%,16px);z-index:20;
+  background:var(--surface-2);border:1px solid var(--border);color:var(--text);
+  padding:10px 16px;border-radius:99px;font-size:14px;opacity:0;pointer-events:none;
+  transition:opacity .25s,transform .25s;max-width:90vw;text-align:center}
+#toast.show{opacity:1;transform:translate(-50%,0)}
