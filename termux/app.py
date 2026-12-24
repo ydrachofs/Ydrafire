@@ -28,8 +28,8 @@ DB_PATH = Path(os.environ.get("DATABASE_PATH", BASE_DIR / "database.db"))
 UPLOAD_DIR = BASE_DIR / "uploads"
 UPLOAD_DIR.mkdir(exist_ok=True)
 
-ADMIN_USERNAME = os.environ.get("ADMIN_USERNAME", "admin")
-ADMIN_PASSWORD = os.environ.get("ADMIN_PASSWORD", "ydrafire123")  # <-- TROQUE!
+ADMIN_USERNAME = os.environ.get("ADMIN_USERNAME", "admin").strip()
+ADMIN_PASSWORD = os.environ.get("ADMIN_PASSWORD", "ydrafire123").strip().strip("'\"")  # <-- TROQUE!
 MAX_UPLOAD_MB = int(os.environ.get("MAX_UPLOAD_MB", "200"))
 ONLINE_WINDOW = 120  # segundos para considerar "online"
 SESSION_TTL = 7 * 24 * 3600          # token do usuário vale 7 dias
@@ -300,7 +300,7 @@ def index():
 
 @app.get("/api/health")
 def health():
-    return jsonify({"ok": True, "time": now(), "version": "2.0", "admin_user": ADMIN_USERNAME})
+    return jsonify({"ok": True, "time": now(), "version": "2.0", "admin_user": ADMIN_USERNAME, "admin_pass_len": len(ADMIN_PASSWORD)})
 
 
 # ---------------------------------------------------------------- auth usuário
@@ -364,7 +364,7 @@ def login():
 def heartbeat():
     db().execute("UPDATE users SET last_seen = ? WHERE id = ?", (now(), g.user["id"]))
     db().commit()
-    return jsonify({"ok": True, "time": now(), "version": "2.0", "admin_user": ADMIN_USERNAME})
+    return jsonify({"ok": True, "time": now(), "version": "2.0", "admin_user": ADMIN_USERNAME, "admin_pass_len": len(ADMIN_PASSWORD)})
 
 
 @app.post("/api/auth/logout")
@@ -692,5 +692,5 @@ if __name__ == "__main__":
         print("⚠️  ATENÇÃO: troque a senha do admin! Ex.: ADMIN_PASSWORD='sua-senha' python app.py")
     port = int(os.environ.get("PORT", "5000"))
     print(f"🔥 Ydrafire API v2 rodando em http://0.0.0.0:{port}")
-    print(f"👤 Login admin: usuario={ADMIN_USERNAME} (senha = a que voce colocou no comando)")
+    print(f"👤 Login admin: usuario={ADMIN_USERNAME} | senha com {len(ADMIN_PASSWORD)} caracteres")
     app.run(host="0.0.0.0", port=port)
