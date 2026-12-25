@@ -34,6 +34,10 @@ var end_screen: Control
 var load_bar: ProgressBar
 var load_label: Label
 var hp_bar: ProgressBar
+var boss_bar: ProgressBar
+var boss_label: Label
+var boss_intro_done := false
+var boss_max_hp := 10
 var info_label: Label
 var message_label: Label
 var joy_base: Control
@@ -463,7 +467,8 @@ func _build_pickups() -> void:
 	_box(b, Vector3(0.24, 2.2, -0.47), Vector3(0.2, 0.12, 0.05), Color(1, 0.1, 0.05), 3.0)
 	_box(b, Vector3(-0.55, 2.85, 0), Vector3(0.18, 0.8, 0.18), Color(0.35, 0.12, 0.45))
 	_box(b, Vector3(0.55, 2.85, 0), Vector3(0.18, 0.8, 0.18), Color(0.35, 0.12, 0.45))
-	boss = {"body": b, "hp": int(WORLDS[world_index].boss_hp), "speed": 2.6, "phase": 0.0, "dead": false}
+	boss_max_hp = int(WORLDS[world_index].boss_hp)
+	boss = {"body": b, "hp": boss_max_hp, "speed": 2.6, "phase": 0.0, "dead": false}
 	enemies.append(boss)
 
 # ------------------------------------------------------------------ interface
@@ -573,6 +578,20 @@ func _build_ui() -> void:
 	hp_bar.value = 100
 	hp_bar.show_percentage = false
 	hp_bar.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	boss_label = _label(hud, "SOMBRA MAIOR", 30, Color(1, 0.35, 0.30))
+	boss_label.set_anchors_preset(Control.PRESET_CENTER_TOP)
+	boss_label.position = Vector2(-220, 78)
+	boss_label.size = Vector2(440, 40)
+	boss_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	boss_label.visible = false
+	boss_bar = ProgressBar.new()
+	boss_bar.set_anchors_preset(Control.PRESET_CENTER_TOP)
+	boss_bar.position = Vector2(-330, 120)
+	boss_bar.size = Vector2(660, 26)
+	boss_bar.show_percentage = false
+	boss_bar.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	boss_bar.visible = false
+	hud.add_child(boss_bar)
 	hp_bar.add_theme_stylebox_override("background", _style(Color(0.08, 0.05, 0.10, 0.85), Color(0.8, 0.75, 0.9), 9))
 	hp_bar.add_theme_stylebox_override("fill", _style(Color(0.85, 0.16, 0.12), Color(1, 0.6, 0.3), 9, 0))
 	hud.add_child(hp_bar)
@@ -788,6 +807,20 @@ func _process(delta: float) -> void:
 		if g.open:
 			var gb := g.body as Node3D
 			gb.position.y = lerpf(gb.position.y, g.base_y - 5.4, delta * 2.2)
+	if boss and not boss.dead:
+		var bd := player.global_position.distance_to((boss.body as Node3D).global_position)
+		if bd < 16.0 and not boss_intro_done:
+			boss_intro_done = true
+			_play_tone(98.0, 0.7)
+			_show_overlay("SOMBRA MAIOR", "O guardiao do portal despertou!\nDerrote a Sombra Maior para libertar o reino de %s." % world_name)
+		var show_boss := bd < 20.0
+		boss_bar.visible = show_boss
+		boss_label.visible = show_boss
+		boss_bar.max_value = boss_max_hp
+		boss_bar.value = maxi(int(boss.hp), 0)
+	else:
+		boss_bar.visible = false
+		boss_label.visible = false
 	time_left -= delta
 	attack_cooldown = maxf(attack_cooldown - delta, 0.0)
 	hurt_cooldown = maxf(hurt_cooldown - delta, 0.0)
