@@ -57,9 +57,29 @@ func _ready() -> void:
 	_show_title()
 
 # ------------------------------------------------------------------ mundo
+var _tex_cache := {}
+
+func _texture(base: Color) -> ImageTexture:
+	var key := base.to_html()
+	if _tex_cache.has(key):
+		return _tex_cache[key]
+	var img := Image.create(64, 64, false, Image.FORMAT_RGB8)
+	for y in range(64):
+		for x in range(64):
+			var n := rng.randf_range(-0.10, 0.10)
+			var brick := 0.78 if (y % 16 == 0 or (x + (y / 16) * 16) % 32 == 0) else 1.0
+			var c := base * brick
+			img.set_pixel(x, y, Color(clampf(c.r + n, 0, 1), clampf(c.g + n, 0, 1), clampf(c.b + n, 0, 1)))
+	var tex := ImageTexture.create_from_image(img)
+	_tex_cache[key] = tex
+	return tex
+
 func _mat(color: Color, rough := 0.9, emission := 0.0) -> StandardMaterial3D:
 	var m := StandardMaterial3D.new()
-	m.albedo_color = color
+	m.albedo_color = Color.WHITE
+	m.albedo_texture = _texture(color)
+	m.texture_filter = BaseMaterial3D.TEXTURE_FILTER_NEAREST_WITH_MIPMAPS
+	m.uv1_scale = Vector3(2, 2, 2)
 	m.roughness = rough
 	m.shading_mode = BaseMaterial3D.SHADING_MODE_PER_PIXEL
 	if emission > 0.0:
