@@ -72,6 +72,8 @@ var switches: Array = []
 var gates: Array = []
 var chests: Array = []
 var rare_items: Array[String] = []
+var flyers: Array = []
+var traps: Array = []
 var achievements: Array[String] = []
 var sensitivity := 1.0
 var volume := 0.8
@@ -470,6 +472,33 @@ func _build_pickups() -> void:
 		var lid := _box(chest, Vector3(0, 1.25, -0.15), Vector3(1.8, 0.45, 1.3), Color(0.55, 0.34, 0.16))
 		_box(chest, Vector3(0, 0.95, -0.65), Vector3(0.4, 0.55, 0.12), Color(1, 0.85, 0.2), 1.6)
 		chests.append({"pos": cp, "lid": lid, "item": cd[1], "points": cd[2], "open": false})
+	# Morcegos das Sombras (voadores que mergulham)
+	for i in range(4):
+		var bat := Node3D.new()
+		bat.position = Vector3(rng.randf_range(-22, 22), 7.5, rng.randf_range(-22, 10))
+		add_child(bat)
+		_box(bat, Vector3.ZERO, Vector3(0.7, 0.7, 0.9), Color(0.14, 0.08, 0.22))
+		_box(bat, Vector3(-0.18, 0.12, -0.47), Vector3(0.14, 0.14, 0.05), Color(1, 0.15, 0.1), 2.6)
+		_box(bat, Vector3(0.18, 0.12, -0.47), Vector3(0.14, 0.14, 0.05), Color(1, 0.15, 0.1), 2.6)
+		var wl := _box(bat, Vector3(-0.95, 0.15, 0), Vector3(1.3, 0.08, 0.75), Color(0.24, 0.12, 0.38))
+		var wr := _box(bat, Vector3(0.95, 0.15, 0), Vector3(1.3, 0.08, 0.75), Color(0.24, 0.12, 0.38))
+		flyers.append({"body": bat, "wl": wl, "wr": wr, "hp": 2, "phase": rng.randf() * 10.0, "dead": false, "cool": 0.0})
+	# Armadilhas de espinhos
+	for tp in [Vector3(-8, 0, 16), Vector3(8, 0, -12), Vector3(-16, 0, -18), Vector3(16, 0, 20)]:
+		_box(self, tp + Vector3(0, 0.15, 0), Vector3(3.4, 0.3, 3.4), Color(0.30, 0.28, 0.34))
+		for sx in range(-1, 2):
+			for sz in range(-1, 2):
+				var spike := MeshInstance3D.new()
+				var cone := CylinderMesh.new()
+				cone.top_radius = 0.02
+				cone.bottom_radius = 0.30
+				cone.height = 1.15
+				cone.radial_segments = 6
+				cone.material = _mat(Color(0.75, 0.78, 0.85), 0.35)
+				spike.mesh = cone
+				spike.position = tp + Vector3(sx * 1.05, 0.85, sz * 1.05)
+				add_child(spike)
+		traps.append(tp)
 	# NPC guardiao com dialogo
 	_box(self, npc_pos + Vector3(0, 0.8, 0), Vector3(0.9, 1.6, 0.6), Color(0.15, 0.45, 0.35))
 	_box(self, npc_pos + Vector3(0, 2.0, 0), Vector3(0.65, 0.65, 0.65), Color(0.92, 0.72, 0.55))
@@ -874,6 +903,35 @@ func _process(delta: float) -> void:
 	else:
 		boss_bar.visible = false
 		boss_label.visible = false
+	for f in flyers:
+		if f.dead:
+			continue
+		var fb := f.body as Node3D
+		var flap := sin(t * 14.0 + f.phase) * 38.0
+		(f.wl as Node3D).rotation_degrees.z = flap
+		(f.wr as Node3D).rotation_degrees.z = -flap
+		var to_p := player.global_position + Vector3(0, 1.6, 0) - fb.global_position
+		var dist := to_p.length()
+		f.cool = maxf(f.cool - delta, 0.0)
+		if dist < 15.0:
+			fb.global_position += to_p.normalized() * delta * 5.2
+			fb.look_at(player.global_position + Vector3(0, 1.6, 0))
+			if dist < 1.7 and f.cool <= 0.0:
+				f.cool = 1.4
+				hp -= 9.0
+				_message("O Morcego das Sombras te atingiu!")
+				_play_tone(220.0, 0.18)
+				if hp <= 0.0:
+					_end_game(false)
+		else:
+			fb.global_position.y = 7.5 + sin(t * 1.8 + f.phase) * 0.8
+			fb.rotation.y += delta * 0.7
+	for tp in traps:
+		if Vector2(player.global_position.x - tp.x, player.global_position.z - tp.z).length() < 1.7 \
+				and player.global_position.y < 1.6:
+			hp -= delta * 16.0
+			if hp <= 0.0:
+				_end_game(false)
 	time_left -= delta
 	attack_cooldown = maxf(attack_cooldown - delta, 0.0)
 	hurt_cooldown = maxf(hurt_cooldown - delta, 0.0)
