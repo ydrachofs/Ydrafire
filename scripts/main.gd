@@ -1,0 +1,676 @@
+extends Node3D
+## Ydrafire: Reino de Cinzas — aventura 3D estilo PS1, feita para celular.
+## Colete os 12 Cristais de Fogo, derrote as Sombras e acenda o Portal.
+
+const ARENA := 34.0
+const TOTAL_CRYSTALS := 12
+
+var state := "title" # title | loading | playing | paused | win | lose
+var player: CharacterBody3D
+var camera: Camera3D
+var cam_yaw := 0.0
+var cam_pitch := -0.42
+var velocity_y := 0.0
+var hp := 100.0
+var score := 0
+var crystals := 0
+var time_left := 240.0
+var attack_cooldown := 0.0
+var hurt_cooldown := 0.0
+var sword: MeshInstance3D
+var sword_swing := 0.0
+var enemies: Array = []
+var pickups: Array = []
+var torches: Array = []
+var portal: MeshInstance3D
+var portal_light: OmniLight3D
+var rng := RandomNumberGenerator.new()
+
+var ui: CanvasLayer
+var title_screen: Control
+var loading_screen: Control
+var hud: Control
+var end_screen: Control
+var load_bar: ProgressBar
+var load_label: Label
+var hp_bar: ProgressBar
+var info_label: Label
+var message_label: Label
+var joy_base: Control
+var joy_knob: Control
+var joy_vector := Vector2.ZERO
+var joy_touch := -1
+var look_touch := -1
+var look_last := Vector2.ZERO
+var jump_queued := false
+var attack_queued := false
+var load_progress := 0.0
+
+func _ready() -> void:
+	rng.randomize()
+	_build_environment()
+	_build_world()
+	_build_player()
+	_build_enemies()
+	_build_pickups()
+	_build_ui()
+	_show_title()
+
+# ------------------------------------------------------------------ mundo
+func _mat(color: Color, rough := 0.9, emission := 0.0) -> StandardMaterial3D:
+	var m := StandardMaterial3D.new()
+	m.albedo_color = color
+	m.roughness = rough
+	m.shading_mode = BaseMaterial3D.SHADING_MODE_PER_PIXEL
+	if emission > 0.0:
+		m.emission_enabled = true
+		m.emission = color
+		m.emission_energy_multiplier = emission
+	return m
+
+func _box(parent: Node, pos: Vector3, size: Vector3, color: Color, emission := 0.0) -> MeshInstance3D:
+	var mi := MeshInstance3D.new()
+	var mesh := BoxMesh.new()
+	mesh.size = size
+	mesh.material = _mat(color, 0.9, emission)
+	mi.mesh = mesh
+	mi.position = pos
+	parent.add_child(mi)
+	return mi
+
+func _solid(pos: Vector3, size: Vector3, color: Color) -> StaticBody3D:
+	var body := StaticBody3D.new()
+	body.position = pos
+	add_child(body)
+	_box(body, Vector3.ZERO, size, color)
+	var col := CollisionShape3D.new()
+	var shape := BoxShape3D.new()
+	shape.size = size
+	col.shape = shape
+	body.add_child(col)
+	return body
+
+func _build_environment() -> void:
+	var we := WorldEnvironment.new()
+	var env := Environment.new()
+	env.background_mode = Environment.BG_COLOR
+	env.background_color = Color(0.04, 0.02, 0.10)
+	env.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
+	env.ambient_light_color = Color(0.35, 0.30, 0.55)
+	env.ambient_light_energy = 0.7
+	env.fog_enabled = true
+	env.fog_light_color = Color(0.10, 0.05, 0.18)
+	env.fog_density = 0.012
+	env.tonemap_mode = Environment.TONE_MAPPER_FILMIC
+	env.glow_enabled = true
+	we.environment = env
+	add_child(we)
+	var moon := DirectionalLight3D.new()
+	moon.rotation_degrees = Vector3(-52, -35, 0)
+	moon.light_color = Color(0.75, 0.80, 1.0)
+	moon.light_energy = 0.9
+	moon.shadow_enabled = true
+	add_child(moon)
+
+func _build_world() -> void:
+	# Chão de pedra em blocos (visual retrô facetado)
+	for x in range(-8, 9):
+		for z in range(-8, 9):
+			var shade := 0.16 + 0.05 * float((x + z) % 2)
+			_box(self, Vector3(x * 4.4, -0.5, z * 4.4), Vector3(4.4, 1, 4.4),
+				Color(shade, shade * 0.9, shade * 1.35))
+	_solid(Vector3(0, -1.2, 0), Vector3(ARENA * 2 + 8, 1, ARENA * 2 + 8), Color(0.1, 0.1, 0.14))
+	# Muralhas do castelo
+	var wall := Color(0.23, 0.20, 0.30)
+	for side in range(4):
+		var rot := float(side) * PI / 2.0
+		var dir := Vector3(sin(rot), 0, cos(rot))
+		var wall_body := _solid(dir * ARENA + Vector3(0, 3, 0),
+			Vector3(ARENA * 2, 6, 2) if side % 2 == 0 else Vector3(2, 6, ARENA * 2), wall)
+		for i in range(-6, 7):
+			var local := Vector3(i * 5.0, 3.6, 0) if side % 2 == 0 else Vector3(0, 3.6, i * 5.0)
+			_box(wall_body, local, Vector3(2.2, 1.4, 2.2), wall.lightened(0.12))
+	# Torres nos cantos com telhado cônico
+	for sx in [-1, 1]:
+		for sz in [-1, 1]:
+			var tower := _solid(Vector3(sx * ARENA, 6, sz * ARENA), Vector3(6, 12, 6), wall.darkened(0.1))
+			var roof := MeshInstance3D.new()
+			var cone := CylinderMesh.new()
+			cone.top_radius = 0.2
+			cone.bottom_radius = 5.0
+			cone.height = 5.0
+			cone.radial_segments = 8
+			cone.material = _mat(Color(0.45, 0.10, 0.28))
+			roof.mesh = cone
+			roof.position = Vector3(0, 8.5, 0)
+			tower.add_child(roof)
+			_add_torch(Vector3(sx * (ARENA - 3.4), 4.2, sz * (ARENA - 3.4)))
+	# Pilares, caixas e ruínas para cobertura
+	var spots := [Vector3(-16, 0, -12), Vector3(16, 0, -12), Vector3(-16, 0, 14),
+		Vector3(16, 0, 14), Vector3(0, 0, -20), Vector3(-24, 0, 2), Vector3(24, 0, 2)]
+	for p in spots:
+		_solid(p + Vector3(0, 2.5, 0), Vector3(2.4, 5, 2.4), Color(0.30, 0.26, 0.38))
+		_box(self, p + Vector3(0, 5.4, 0), Vector3(3.2, 0.8, 3.2), Color(0.38, 0.32, 0.46))
+		_add_torch(p + Vector3(0, 6.4, 0))
+	for i in range(14):
+		var p := Vector3(rng.randf_range(-28, 28), 0.7, rng.randf_range(-28, 28))
+		if p.length() > 7.0:
+			_solid(p, Vector3(1.4, 1.4, 1.4), Color(0.42, 0.28, 0.16))
+	# Árvores mortas low-poly
+	for i in range(10):
+		var p := Vector3(rng.randf_range(-30, 30), 0, rng.randf_range(-30, 30))
+		if p.length() < 9.0:
+			continue
+		var trunk := MeshInstance3D.new()
+		var cyl := CylinderMesh.new()
+		cyl.top_radius = 0.18
+		cyl.bottom_radius = 0.42
+		cyl.height = 4.4
+		cyl.radial_segments = 6
+		cyl.material = _mat(Color(0.16, 0.10, 0.08))
+		trunk.mesh = cyl
+		trunk.position = p + Vector3(0, 2.2, 0)
+		trunk.rotation_degrees.z = rng.randf_range(-7, 7)
+		add_child(trunk)
+	# Portal de fogo no centro-norte
+	portal = MeshInstance3D.new()
+	var torus := TorusMesh.new()
+	torus.inner_radius = 2.6
+	torus.outer_radius = 3.3
+	torus.rings = 24
+	torus.ring_segments = 8
+	torus.material = _mat(Color(1.0, 0.42, 0.10), 0.4, 1.6)
+	portal.mesh = torus
+	portal.position = Vector3(0, 3.6, -27)
+	add_child(portal)
+	portal_light = OmniLight3D.new()
+	portal_light.light_color = Color(1.0, 0.45, 0.12)
+	portal_light.light_energy = 2.2
+	portal_light.omni_range = 16.0
+	portal_light.position = portal.position
+	add_child(portal_light)
+	# Lua e estrelas
+	_box(self, Vector3(-55, 42, -80), Vector3(9, 9, 1), Color(0.92, 0.94, 1.0), 1.2)
+	for i in range(90):
+		_box(self, Vector3(rng.randf_range(-90, 90), rng.randf_range(28, 65), rng.randf_range(-95, -60)),
+			Vector3(0.35, 0.35, 0.35), Color.WHITE, 1.0)
+
+func _add_torch(pos: Vector3) -> void:
+	var flame := _box(self, pos, Vector3(0.55, 0.9, 0.55), Color(1.0, 0.55, 0.12), 2.4)
+	var light := OmniLight3D.new()
+	light.light_color = Color(1.0, 0.55, 0.18)
+	light.light_energy = 1.5
+	light.omni_range = 11.0
+	light.position = pos + Vector3(0, 0.5, 0)
+	add_child(light)
+	torches.append({"flame": flame, "light": light, "phase": rng.randf() * 10.0})
+
+# ------------------------------------------------------------------ atores
+func _build_player() -> void:
+	player = CharacterBody3D.new()
+	player.position = Vector3(0, 1.2, 22)
+	add_child(player)
+	var col := CollisionShape3D.new()
+	var cap := CapsuleShape3D.new()
+	cap.radius = 0.55
+	cap.height = 1.9
+	col.shape = cap
+	col.position.y = 0.95
+	player.add_child(col)
+	# Cavaleiro low-poly: pernas, torso, capa, elmo com pluma, escudo e espada
+	_box(player, Vector3(-0.28, 0.45, 0), Vector3(0.42, 0.9, 0.5), Color(0.16, 0.16, 0.24))
+	_box(player, Vector3(0.28, 0.45, 0), Vector3(0.42, 0.9, 0.5), Color(0.16, 0.16, 0.24))
+	_box(player, Vector3(0, 1.35, 0), Vector3(1.05, 1.0, 0.62), Color(0.55, 0.58, 0.68))
+	_box(player, Vector3(0, 1.42, -0.34), Vector3(0.7, 0.7, 0.08), Color(0.85, 0.25, 0.10), 0.5)
+	_box(player, Vector3(0, 1.30, 0.42), Vector3(1.0, 1.5, 0.10), Color(0.55, 0.08, 0.16))
+	_box(player, Vector3(-0.78, 1.35, 0), Vector3(0.38, 0.95, 0.45), Color(0.45, 0.48, 0.60))
+	_box(player, Vector3(0.78, 1.35, 0), Vector3(0.38, 0.95, 0.45), Color(0.45, 0.48, 0.60))
+	_box(player, Vector3(-1.02, 1.30, -0.15), Vector3(0.14, 1.15, 0.85), Color(0.72, 0.52, 0.14))
+	_box(player, Vector3(0, 2.15, 0), Vector3(0.72, 0.72, 0.72), Color(0.62, 0.65, 0.74))
+	_box(player, Vector3(0, 2.12, -0.38), Vector3(0.55, 0.14, 0.06), Color(0.05, 0.05, 0.08))
+	_box(player, Vector3(0, 2.72, 0.10), Vector3(0.18, 0.55, 0.85), Color(0.95, 0.30, 0.08), 0.6)
+	sword = _box(player, Vector3(1.05, 1.55, -0.75), Vector3(0.12, 0.12, 1.7), Color(0.85, 0.90, 1.0), 0.8)
+	_box(player, Vector3(1.05, 1.55, 0.05), Vector3(0.42, 0.10, 0.10), Color(0.72, 0.52, 0.14))
+	camera = Camera3D.new()
+	camera.fov = 68.0
+	add_child(camera)
+
+func _build_enemies() -> void:
+	var starts := [Vector3(-20, 1, -18), Vector3(20, 1, -18), Vector3(-24, 1, 10),
+		Vector3(24, 1, 10), Vector3(0, 1, -8), Vector3(-10, 1, 24), Vector3(12, 1, 26),
+		Vector3(-28, 1, -26), Vector3(28, 1, -26)]
+	for start in starts:
+		var e := CharacterBody3D.new()
+		e.position = start
+		add_child(e)
+		var col := CollisionShape3D.new()
+		var cap := CapsuleShape3D.new()
+		cap.radius = 0.6
+		cap.height = 1.7
+		col.shape = cap
+		col.position.y = 0.85
+		e.add_child(col)
+		_box(e, Vector3(0, 0.95, 0), Vector3(1.15, 1.5, 0.7), Color(0.08, 0.05, 0.16))
+		_box(e, Vector3(0, 2.0, 0), Vector3(0.78, 0.78, 0.78), Color(0.12, 0.08, 0.24))
+		_box(e, Vector3(-0.20, 2.05, -0.41), Vector3(0.16, 0.10, 0.05), Color(1, 0.15, 0.1), 2.5)
+		_box(e, Vector3(0.20, 2.05, -0.41), Vector3(0.16, 0.10, 0.05), Color(1, 0.15, 0.1), 2.5)
+		_box(e, Vector3(-0.45, 2.55, 0), Vector3(0.16, 0.6, 0.16), Color(0.20, 0.12, 0.34))
+		_box(e, Vector3(0.45, 2.55, 0), Vector3(0.16, 0.6, 0.16), Color(0.20, 0.12, 0.34))
+		_box(e, Vector3(-0.85, 1.15, 0), Vector3(0.34, 1.25, 0.4), Color(0.10, 0.06, 0.20))
+		_box(e, Vector3(0.85, 1.15, 0), Vector3(0.34, 1.25, 0.4), Color(0.10, 0.06, 0.20))
+		enemies.append({"body": e, "hp": 3, "speed": rng.randf_range(2.2, 3.4),
+			"phase": rng.randf() * 10.0, "dead": false})
+
+func _build_pickups() -> void:
+	var spots := [Vector3(-26, 1.4, -26), Vector3(26, 1.4, -26), Vector3(-28, 1.4, 0),
+		Vector3(28, 1.4, 0), Vector3(-14, 1.4, -22), Vector3(14, 1.4, -22),
+		Vector3(-20, 1.4, 22), Vector3(20, 1.4, 22), Vector3(0, 1.4, 8),
+		Vector3(-8, 1.4, -4), Vector3(8, 1.4, -4), Vector3(0, 1.4, -16)]
+	for p in spots:
+		var gem := MeshInstance3D.new()
+		var prism := PrismMesh.new()
+		prism.size = Vector3(0.8, 1.5, 0.8)
+		prism.material = _mat(Color(1.0, 0.45, 0.08), 0.25, 2.2)
+		gem.mesh = prism
+		gem.position = p
+		add_child(gem)
+		var light := OmniLight3D.new()
+		light.light_color = Color(1.0, 0.5, 0.15)
+		light.light_energy = 1.1
+		light.omni_range = 6.0
+		light.position = p
+		add_child(light)
+		pickups.append({"mesh": gem, "light": light, "taken": false, "base_y": p.y})
+
+# ------------------------------------------------------------------ interface
+func _style(bg: Color, border: Color, radius := 14, width := 2) -> StyleBoxFlat:
+	var s := StyleBoxFlat.new()
+	s.bg_color = bg
+	s.border_color = border
+	s.set_border_width_all(width)
+	s.set_corner_radius_all(radius)
+	s.content_margin_left = 18
+	s.content_margin_right = 18
+	s.content_margin_top = 10
+	s.content_margin_bottom = 10
+	return s
+
+func _label(parent: Node, text: String, size: int, color := Color.WHITE) -> Label:
+	var l := Label.new()
+	l.text = text
+	l.add_theme_font_size_override("font_size", size)
+	l.add_theme_color_override("font_color", color)
+	l.add_theme_color_override("font_shadow_color", Color(0, 0, 0, 0.85))
+	l.add_theme_constant_override("shadow_offset_x", 2)
+	l.add_theme_constant_override("shadow_offset_y", 2)
+	parent.add_child(l)
+	return l
+
+func _button(parent: Node, text: String, size := 30) -> Button:
+	var b := Button.new()
+	b.text = text
+	b.custom_minimum_size = Vector2(340, 68)
+	b.add_theme_font_size_override("font_size", size)
+	b.add_theme_color_override("font_color", Color(1, 0.92, 0.80))
+	b.add_theme_stylebox_override("normal", _style(Color(0.30, 0.08, 0.05, 0.95), Color(1, 0.55, 0.15)))
+	b.add_theme_stylebox_override("hover", _style(Color(0.48, 0.14, 0.06, 0.98), Color(1, 0.75, 0.25)))
+	b.add_theme_stylebox_override("pressed", _style(Color(0.70, 0.22, 0.06, 1), Color(1, 0.85, 0.35)))
+	parent.add_child(b)
+	return b
+
+func _full_screen(color: Color) -> Control:
+	var c := Control.new()
+	c.set_anchors_preset(Control.PRESET_FULL_RECT)
+	var bg := ColorRect.new()
+	bg.color = color
+	bg.set_anchors_preset(Control.PRESET_FULL_RECT)
+	c.add_child(bg)
+	ui.add_child(c)
+	return c
+
+func _center_box(parent: Control) -> VBoxContainer:
+	var box := VBoxContainer.new()
+	box.set_anchors_preset(Control.PRESET_CENTER)
+	box.alignment = BoxContainer.ALIGNMENT_CENTER
+	box.add_theme_constant_override("separation", 18)
+	parent.add_child(box)
+	return box
+
+func _build_ui() -> void:
+	ui = CanvasLayer.new()
+	add_child(ui)
+	# Tela de entrada
+	title_screen = _full_screen(Color(0.03, 0.015, 0.07, 0.88))
+	var tb := _center_box(title_screen)
+	var title := _label(tb, "YDRAFIRE", 92, Color(1, 0.55, 0.14))
+	title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	var sub := _label(tb, "REINO DE CINZAS", 34, Color(0.95, 0.85, 0.70))
+	sub.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	var story := _label(tb, "Colete os 12 Cristais de Fogo, derrote as Sombras\ne atravesse o Portal antes que o tempo acabe.", 24, Color(0.82, 0.80, 0.95))
+	story.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	var play := _button(tb, "JOGAR", 36)
+	play.pressed.connect(_start_loading)
+	var how := _label(tb, "Joystick esquerdo move  •  arraste a tela para olhar\nBotões da direita: ATACAR e PULAR", 21, Color(0.65, 0.65, 0.80))
+	how.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	# Tela de carregamento
+	loading_screen = _full_screen(Color(0.02, 0.01, 0.05, 1))
+	var lb := _center_box(loading_screen)
+	var lt := _label(lb, "YDRAFIRE", 64, Color(1, 0.55, 0.14))
+	lt.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	load_label = _label(lb, "Acendendo as tochas...", 26, Color(0.9, 0.85, 0.75))
+	load_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	load_bar = ProgressBar.new()
+	load_bar.custom_minimum_size = Vector2(560, 34)
+	load_bar.max_value = 100
+	load_bar.show_percentage = true
+	load_bar.add_theme_stylebox_override("background", _style(Color(0.10, 0.08, 0.16), Color(0.45, 0.35, 0.60), 10))
+	load_bar.add_theme_stylebox_override("fill", _style(Color(0.95, 0.42, 0.08), Color(1, 0.75, 0.25), 10, 0))
+	lb.add_child(load_bar)
+	loading_screen.visible = false
+	# HUD
+	hud = Control.new()
+	hud.set_anchors_preset(Control.PRESET_FULL_RECT)
+	hud.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	ui.add_child(hud)
+	hp_bar = ProgressBar.new()
+	hp_bar.position = Vector2(24, 22)
+	hp_bar.size = Vector2(330, 30)
+	hp_bar.max_value = 100
+	hp_bar.value = 100
+	hp_bar.show_percentage = false
+	hp_bar.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	hp_bar.add_theme_stylebox_override("background", _style(Color(0.08, 0.05, 0.10, 0.85), Color(0.8, 0.75, 0.9), 9))
+	hp_bar.add_theme_stylebox_override("fill", _style(Color(0.85, 0.16, 0.12), Color(1, 0.6, 0.3), 9, 0))
+	hud.add_child(hp_bar)
+	info_label = _label(hud, "", 27, Color(1, 0.90, 0.75))
+	info_label.position = Vector2(24, 60)
+	message_label = _label(hud, "", 30, Color(1, 0.75, 0.30))
+	message_label.set_anchors_preset(Control.PRESET_CENTER_TOP)
+	message_label.position = Vector2(-320, 26)
+	message_label.size = Vector2(640, 44)
+	message_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	var pause := _button(hud, "II", 26)
+	pause.custom_minimum_size = Vector2(64, 56)
+	pause.set_anchors_preset(Control.PRESET_TOP_RIGHT)
+	pause.position = Vector2(-88, 20)
+	pause.pressed.connect(_toggle_pause)
+	# Joystick desenhado (sem emoji)
+	joy_base = Panel.new()
+	joy_base.size = Vector2(190, 190)
+	joy_base.set_anchors_preset(Control.PRESET_BOTTOM_LEFT)
+	joy_base.position = Vector2(36, -226)
+	joy_base.add_theme_stylebox_override("panel", _style(Color(0.05, 0.04, 0.10, 0.55), Color(1, 1, 1, 0.45), 95, 3))
+	hud.add_child(joy_base)
+	joy_knob = Panel.new()
+	joy_knob.size = Vector2(82, 82)
+	joy_knob.position = Vector2(54, 54)
+	joy_knob.add_theme_stylebox_override("panel", _style(Color(0.85, 0.35, 0.10, 0.85), Color(1, 0.85, 0.55, 0.95), 41, 3))
+	joy_base.add_child(joy_knob)
+	var atk := _button(hud, "ATACAR", 27)
+	atk.custom_minimum_size = Vector2(168, 92)
+	atk.set_anchors_preset(Control.PRESET_BOTTOM_RIGHT)
+	atk.position = Vector2(-204, -228)
+	atk.pressed.connect(func() -> void: attack_queued = true)
+	var jmp := _button(hud, "PULAR", 27)
+	jmp.custom_minimum_size = Vector2(168, 92)
+	jmp.set_anchors_preset(Control.PRESET_BOTTOM_RIGHT)
+	jmp.position = Vector2(-388, -150)
+	jmp.pressed.connect(func() -> void: jump_queued = true)
+	hud.visible = false
+	# Fim de jogo
+	end_screen = _full_screen(Color(0.02, 0.01, 0.05, 0.90))
+	end_screen.visible = false
+
+func _show_title() -> void:
+	state = "title"
+	title_screen.visible = true
+	loading_screen.visible = false
+	hud.visible = false
+	end_screen.visible = false
+
+func _start_loading() -> void:
+	state = "loading"
+	load_progress = 0.0
+	title_screen.visible = false
+	loading_screen.visible = true
+
+func _start_game() -> void:
+	state = "playing"
+	loading_screen.visible = false
+	hud.visible = true
+	_message("Colete os 12 Cristais de Fogo!")
+
+func _toggle_pause() -> void:
+	if state == "playing":
+		state = "paused"
+		_message("PAUSADO — toque em II para continuar")
+	elif state == "paused":
+		state = "playing"
+		_message("")
+
+func _message(text: String) -> void:
+	message_label.text = text
+
+func _end_game(won: bool) -> void:
+	state = "win" if won else "lose"
+	hud.visible = false
+	for child in end_screen.get_children():
+		if child is VBoxContainer:
+			child.queue_free()
+	var box := _center_box(end_screen)
+	var t := _label(box, "VITÓRIA!" if won else "VOCÊ CAIU...", 72,
+		Color(1, 0.70, 0.20) if won else Color(0.95, 0.30, 0.25))
+	t.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	var detail := _label(box, "O Portal de Fogo se abriu. O reino está a salvo." if won
+		else "As Sombras venceram desta vez. Tente de novo, cavaleiro.", 26)
+	detail.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	var stats := _label(box, "Cristais: %d/%d    Pontos: %d" % [crystals, TOTAL_CRYSTALS, score], 28, Color(1, 0.9, 0.7))
+	stats.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	var again := _button(box, "JOGAR DE NOVO", 32)
+	again.pressed.connect(func() -> void: get_tree().reload_current_scene())
+	end_screen.visible = true
+
+# ------------------------------------------------------------------ entrada
+func _unhandled_input(event: InputEvent) -> void:
+	if state != "playing":
+		return
+	var vp := get_viewport().get_visible_rect().size
+	if event is InputEventScreenTouch:
+		var t := event as InputEventScreenTouch
+		if t.pressed and t.position.x < vp.x * 0.42 and t.position.y > vp.y * 0.45 and joy_touch == -1:
+			joy_touch = t.index
+			_update_joy(t.position)
+		elif t.pressed and t.position.x > vp.x * 0.42 and look_touch == -1:
+			look_touch = t.index
+			look_last = t.position
+		elif not t.pressed:
+			if t.index == joy_touch:
+				joy_touch = -1
+				joy_vector = Vector2.ZERO
+				joy_knob.position = Vector2(54, 54)
+			if t.index == look_touch:
+				look_touch = -1
+	elif event is InputEventScreenDrag:
+		var d := event as InputEventScreenDrag
+		if d.index == joy_touch:
+			_update_joy(d.position)
+		elif d.index == look_touch:
+			cam_yaw -= d.relative.x * 0.005
+			cam_pitch = clampf(cam_pitch - d.relative.y * 0.004, -1.05, 0.25)
+	elif event is InputEventMouseButton:
+		var mb := event as InputEventMouseButton
+		if mb.pressed and mb.button_index == MOUSE_BUTTON_LEFT:
+			attack_queued = true
+
+func _update_joy(screen_pos: Vector2) -> void:
+	var center := joy_base.global_position + Vector2(95, 95)
+	var delta := screen_pos - center
+	if delta.length() > 62.0:
+		delta = delta.normalized() * 62.0
+	joy_knob.position = Vector2(54, 54) + delta
+	joy_vector = delta / 62.0
+
+# ------------------------------------------------------------------ jogo
+func _process(delta: float) -> void:
+	var t := Time.get_ticks_msec() / 1000.0
+	for torch in torches:
+		var f := 0.85 + 0.30 * sin(t * 11.0 + torch.phase) + 0.12 * sin(t * 23.0 + torch.phase)
+		(torch.light as OmniLight3D).light_energy = 1.5 * f
+		(torch.flame as MeshInstance3D).scale = Vector3(f, 1.15 * f, f)
+	portal.rotation.z += delta * 0.7
+	portal_light.light_energy = 2.0 + 0.7 * sin(t * 3.2)
+	for gem in pickups:
+		if not gem.taken:
+			var m := gem.mesh as MeshInstance3D
+			m.rotation.y += delta * 2.4
+			m.position.y = gem.base_y + 0.28 * sin(t * 2.6 + m.position.x)
+	if state == "title":
+		cam_yaw += delta * 0.12
+		_update_camera(26.0, 9.0)
+		return
+	if state == "loading":
+		load_progress = minf(load_progress + delta * rng.randf_range(24.0, 42.0), 100.0)
+		load_bar.value = load_progress
+		load_label.text = "Acendendo as tochas..." if load_progress < 40.0 else \
+			("Despertando as Sombras..." if load_progress < 75.0 else "Abrindo o Portal...")
+		if load_progress >= 100.0:
+			_start_game()
+		return
+	if state != "playing":
+		return
+	time_left -= delta
+	attack_cooldown = maxf(attack_cooldown - delta, 0.0)
+	hurt_cooldown = maxf(hurt_cooldown - delta, 0.0)
+	_update_player(delta)
+	_update_enemies(delta, t)
+	_update_pickups()
+	_update_camera(10.5, 4.6)
+	hp_bar.value = hp
+	var mins := int(maxf(time_left, 0.0)) / 60
+	var secs := int(maxf(time_left, 0.0)) % 60
+	info_label.text = "Cristais %d/%d   Pontos %d   Tempo %d:%02d" % [crystals, TOTAL_CRYSTALS, score, mins, secs]
+	if hp <= 0.0 or time_left <= 0.0:
+		_end_game(false)
+
+func _update_camera(distance: float, height: float) -> void:
+	var target := player.global_position + Vector3(0, 2.0, 0) if state != "title" else Vector3(0, 2, 0)
+	var offset := Vector3(sin(cam_yaw) * cos(cam_pitch), -sin(cam_pitch) + height / distance,
+		cos(cam_yaw) * cos(cam_pitch)) * distance
+	camera.global_position = target + offset
+	camera.look_at(target, Vector3.UP)
+
+func _update_player(delta: float) -> void:
+	var input := joy_vector
+	if Input.is_key_pressed(KEY_W) or Input.is_key_pressed(KEY_UP):
+		input.y -= 1.0
+	if Input.is_key_pressed(KEY_S) or Input.is_key_pressed(KEY_DOWN):
+		input.y += 1.0
+	if Input.is_key_pressed(KEY_A) or Input.is_key_pressed(KEY_LEFT):
+		input.x -= 1.0
+	if Input.is_key_pressed(KEY_D) or Input.is_key_pressed(KEY_RIGHT):
+		input.x += 1.0
+	if Input.is_key_pressed(KEY_Q):
+		cam_yaw += delta * 1.8
+	if Input.is_key_pressed(KEY_E):
+		cam_yaw -= delta * 1.8
+	if Input.is_key_pressed(KEY_SPACE):
+		jump_queued = true
+	if Input.is_key_pressed(KEY_F):
+		attack_queued = true
+	var forward := Vector3(-sin(cam_yaw), 0, -cos(cam_yaw))
+	var right := Vector3(cos(cam_yaw), 0, -sin(cam_yaw))
+	var move := (right * input.x - forward * input.y)
+	if move.length() > 1.0:
+		move = move.normalized()
+	var speed := 8.5
+	if player.is_on_floor():
+		velocity_y = -1.0
+		if jump_queued:
+			velocity_y = 9.5
+	else:
+		velocity_y -= 24.0 * delta
+	jump_queued = false
+	player.velocity = Vector3(move.x * speed, velocity_y, move.z * speed)
+	player.move_and_slide()
+	player.global_position.x = clampf(player.global_position.x, -ARENA + 1.5, ARENA - 1.5)
+	player.global_position.z = clampf(player.global_position.z, -ARENA + 1.5, ARENA - 1.5)
+	if move.length() > 0.12:
+		var target_yaw := atan2(-move.x, -move.z)
+		player.rotation.y = lerp_angle(player.rotation.y, target_yaw, delta * 12.0)
+		player.position.y += absf(sin(Time.get_ticks_msec() / 90.0)) * 0.012
+	if attack_queued and attack_cooldown <= 0.0:
+		attack_cooldown = 0.45
+		sword_swing = 1.0
+		_do_attack()
+	attack_queued = false
+	if sword_swing > 0.0:
+		sword_swing = maxf(sword_swing - delta * 3.2, 0.0)
+		sword.rotation.y = -sin(sword_swing * PI) * 1.7
+	else:
+		sword.rotation.y = 0.0
+
+func _do_attack() -> void:
+	var facing := -player.global_transform.basis.z
+	for enemy in enemies:
+		if enemy.dead:
+			continue
+		var body := enemy.body as CharacterBody3D
+		var to_enemy := body.global_position - player.global_position
+		to_enemy.y = 0.0
+		if to_enemy.length() < 3.4 and facing.dot(to_enemy.normalized()) > 0.25:
+			enemy.hp -= 1
+			body.global_position += to_enemy.normalized() * 1.6
+			if enemy.hp <= 0:
+				enemy.dead = true
+				score += 150
+				_message("Sombra derrotada! +150")
+				var tw := create_tween()
+				tw.tween_property(body, "scale", Vector3(0.01, 0.01, 0.01), 0.45)
+				tw.tween_callback(body.queue_free)
+			else:
+				_message("Acertou a Sombra!")
+
+func _update_enemies(delta: float, t: float) -> void:
+	for enemy in enemies:
+		if enemy.dead:
+			continue
+		var body := enemy.body as CharacterBody3D
+		var to_player := player.global_position - body.global_position
+		to_player.y = 0.0
+		var dist := to_player.length()
+		var dir := to_player.normalized() if dist > 0.01 else Vector3.ZERO
+		var chase := dist < 26.0
+		var vel: Vector3 = dir * float(enemy.speed) if chase and dist > 1.7 else Vector3.ZERO
+		body.velocity = Vector3(vel.x, -6.0, vel.z)
+		body.move_and_slide()
+		body.global_position.x = clampf(body.global_position.x, -ARENA + 1.5, ARENA - 1.5)
+		body.global_position.z = clampf(body.global_position.z, -ARENA + 1.5, ARENA - 1.5)
+		if chase:
+			body.rotation.y = lerp_angle(body.rotation.y, atan2(-dir.x, -dir.z), delta * 6.0)
+		body.position.y += sin(t * 4.0 + enemy.phase) * 0.003
+		if dist < 2.0 and hurt_cooldown <= 0.0:
+			hurt_cooldown = 0.9
+			hp -= 12.0
+			_message("A Sombra te atingiu!")
+			player.global_position -= dir * 1.4
+
+func _update_pickups() -> void:
+	for gem in pickups:
+		if gem.taken:
+			continue
+		var m := gem.mesh as MeshInstance3D
+		if m.global_position.distance_to(player.global_position + Vector3(0, 1.2, 0)) < 2.1:
+			gem.taken = true
+			crystals += 1
+			score += 100
+			m.visible = false
+			(gem.light as OmniLight3D).visible = false
+			if crystals >= TOTAL_CRYSTALS:
+				_message("Todos os cristais! Corra para o Portal!")
+			else:
+				_message("Cristal de Fogo %d/%d" % [crystals, TOTAL_CRYSTALS])
+	if crystals >= TOTAL_CRYSTALS:
+		var d := player.global_position.distance_to(Vector3(0, player.global_position.y, -27))
+		if d < 3.6:
+			score += int(time_left) * 5
+			_end_game(true)
