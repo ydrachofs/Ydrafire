@@ -45,16 +45,57 @@ var look_last := Vector2.ZERO
 var jump_queued := false
 var attack_queued := false
 var load_progress := 0.0
+var coins := 0
+var total_coins := 0
+var jumps := 0
+var running := false
+var sensitivity := 1.0
+var volume := 0.8
+var world_name := "Castelo Sombrio"
+var boss: Dictionary = {}
+var npc_pos := Vector3(6, 0, 18)
+var dialog_open := false
+var overlay: Control
+var overlay_label: Label
 
 func _ready() -> void:
 	rng.randomize()
+	DisplayServer.screen_set_orientation(DisplayServer.SCREEN_LANDSCAPE)
+	get_tree().root.size_changed.connect(_auto_fit)
+	_load_progress()
 	_build_environment()
 	_build_world()
 	_build_player()
 	_build_enemies()
 	_build_pickups()
 	_build_ui()
+	_auto_fit()
 	_show_title()
+
+func _auto_fit() -> void:
+	# Enquadra o jogo automaticamente em qualquer tela/orientacao.
+	var vp := get_viewport().get_visible_rect().size
+	var aspect := vp.x / maxf(vp.y, 1.0)
+	if camera:
+		camera.fov = 68.0 if aspect >= 1.4 else clampf(92.0 - aspect * 14.0, 68.0, 88.0)
+	if ui:
+		var s := clampf(minf(vp.x / 1280.0, vp.y / 720.0), 0.62, 1.25)
+		ui.scale = Vector2(s, s) if aspect < 1.2 else Vector2.ONE
+
+func _save_progress() -> void:
+	var cfg := ConfigFile.new()
+	cfg.set_value("progresso", "moedas", total_coins)
+	cfg.set_value("progresso", "cristais", crystals)
+	cfg.set_value("config", "sensibilidade", sensitivity)
+	cfg.set_value("config", "volume", volume)
+	cfg.save("user://ydrafire_save.cfg")
+
+func _load_progress() -> void:
+	var cfg := ConfigFile.new()
+	if cfg.load("user://ydrafire_save.cfg") == OK:
+		total_coins = int(cfg.get_value("progresso", "moedas", 0))
+		sensitivity = float(cfg.get_value("config", "sensibilidade", 1.0))
+		volume = float(cfg.get_value("config", "volume", 0.8))
 
 # ------------------------------------------------------------------ mundo
 var _tex_cache := {}
@@ -300,7 +341,48 @@ func _build_pickups() -> void:
 		light.omni_range = 6.0
 		light.position = p
 		add_child(light)
-		pickups.append({"mesh": gem, "light": light, "taken": false, "base_y": p.y})
+		pickups.append({"mesh": gem, "light": light, "taken": false, "base_y": p.y, "kind": "cristal"})
+	# Moedas douradas colecionaveis
+	for i in range(24):
+		var mp := Vector3(rng.randf_range(-29, 29), 1.0, rng.randf_range(-29, 29))
+		var coin := MeshInstance3D.new()
+		var cyl := CylinderMesh.new()
+		cyl.top_radius = 0.45
+		cyl.bottom_radius = 0.45
+		cyl.height = 0.14
+		cyl.radial_segments = 14
+		cyl.material = _mat(Color(1.0, 0.80, 0.15), 0.3, 1.4)
+		coin.mesh = cyl
+		coin.rotation_degrees.x = 90
+		coin.position = mp
+		add_child(coin)
+		pickups.append({"mesh": coin, "light": null, "taken": false, "base_y": mp.y, "kind": "moeda"})
+	# NPC guardiao com dialogo
+	_box(self, npc_pos + Vector3(0, 0.8, 0), Vector3(0.9, 1.6, 0.6), Color(0.15, 0.45, 0.35))
+	_box(self, npc_pos + Vector3(0, 2.0, 0), Vector3(0.65, 0.65, 0.65), Color(0.92, 0.72, 0.55))
+	_box(self, npc_pos + Vector3(0, 2.55, 0), Vector3(1.15, 0.16, 1.15), Color(0.55, 0.38, 0.14))
+	_box(self, npc_pos + Vector3(0.65, 1.5, 0), Vector3(0.10, 2.6, 0.10), Color(0.40, 0.26, 0.12))
+	_box(self, npc_pos + Vector3(0.65, 2.95, 0), Vector3(0.34, 0.34, 0.34), Color(0.3, 0.9, 0.8), 2.0)
+	# Chefao: Sombra Maior guardando o portal
+	var b := CharacterBody3D.new()
+	b.position = Vector3(0, 1, -21)
+	b.scale = Vector3(1.9, 1.9, 1.9)
+	add_child(b)
+	var bcol := CollisionShape3D.new()
+	var bcap := CapsuleShape3D.new()
+	bcap.radius = 0.65
+	bcap.height = 1.9
+	bcol.shape = bcap
+	bcol.position.y = 0.95
+	b.add_child(bcol)
+	_box(b, Vector3(0, 1.0, 0), Vector3(1.3, 1.7, 0.8), Color(0.16, 0.04, 0.22))
+	_box(b, Vector3(0, 2.15, 0), Vector3(0.9, 0.9, 0.9), Color(0.22, 0.06, 0.32))
+	_box(b, Vector3(-0.24, 2.2, -0.47), Vector3(0.2, 0.12, 0.05), Color(1, 0.1, 0.05), 3.0)
+	_box(b, Vector3(0.24, 2.2, -0.47), Vector3(0.2, 0.12, 0.05), Color(1, 0.1, 0.05), 3.0)
+	_box(b, Vector3(-0.55, 2.85, 0), Vector3(0.18, 0.8, 0.18), Color(0.35, 0.12, 0.45))
+	_box(b, Vector3(0.55, 2.85, 0), Vector3(0.18, 0.8, 0.18), Color(0.35, 0.12, 0.45))
+	boss = {"body": b, "hp": 10, "speed": 2.6, "phase": 0.0, "dead": false}
+	enemies.append(boss)
 
 # ------------------------------------------------------------------ interface
 func _style(bg: Color, border: Color, radius := 14, width := 2) -> StyleBoxFlat:
@@ -370,6 +452,16 @@ func _build_ui() -> void:
 	story.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	var play := _button(tb, "JOGAR", 36)
 	play.pressed.connect(_start_loading)
+	var row := HBoxContainer.new()
+	row.alignment = BoxContainer.ALIGNMENT_CENTER
+	row.add_theme_constant_override("separation", 14)
+	tb.add_child(row)
+	for item in [["MUNDOS", "mundos"], ["MISSOES", "missoes"], ["LOJA", "loja"],
+			["CONFIG", "config"], ["CREDITOS", "creditos"]]:
+		var mb := _button(row, item[0], 22)
+		mb.custom_minimum_size = Vector2(168, 56)
+		var key: String = item[1]
+		mb.pressed.connect(func() -> void: _menu_action(key))
 	var how := _label(tb, "Joystick esquerdo move  •  arraste a tela para olhar\nBotões da direita: ATACAR e PULAR", 21, Color(0.65, 0.65, 0.80))
 	how.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	# Tela de carregamento
@@ -431,6 +523,12 @@ func _build_ui() -> void:
 	atk.set_anchors_preset(Control.PRESET_BOTTOM_RIGHT)
 	atk.position = Vector2(-204, -228)
 	atk.pressed.connect(func() -> void: attack_queued = true)
+	var run := _button(hud, "CORRER", 24)
+	run.custom_minimum_size = Vector2(150, 76)
+	run.set_anchors_preset(Control.PRESET_BOTTOM_RIGHT)
+	run.position = Vector2(-186, -330)
+	run.toggle_mode = true
+	run.toggled.connect(func(on: bool) -> void: running = on)
 	var jmp := _button(hud, "PULAR", 27)
 	jmp.custom_minimum_size = Vector2(168, 92)
 	jmp.set_anchors_preset(Control.PRESET_BOTTOM_RIGHT)
@@ -515,7 +613,7 @@ func _unhandled_input(event: InputEvent) -> void:
 		if d.index == joy_touch:
 			_update_joy(d.position)
 		elif d.index == look_touch:
-			cam_yaw -= d.relative.x * 0.005
+			cam_yaw -= d.relative.x * 0.005 * sensitivity
 			cam_pitch = clampf(cam_pitch - d.relative.y * 0.004, -1.05, 0.25)
 	elif event is InputEventMouseButton:
 		var mb := event as InputEventMouseButton
@@ -568,7 +666,12 @@ func _process(delta: float) -> void:
 	hp_bar.value = hp
 	var mins := int(maxf(time_left, 0.0)) / 60
 	var secs := int(maxf(time_left, 0.0)) % 60
-	info_label.text = "Cristais %d/%d   Pontos %d   Tempo %d:%02d" % [crystals, TOTAL_CRYSTALS, score, mins, secs]
+	info_label.text = "%s | Cristais %d/%d  Moedas %d  Pontos %d  Tempo %d:%02d" % [world_name, crystals, TOTAL_CRYSTALS, total_coins, score, mins, secs]
+	if player.global_position.distance_to(npc_pos) < 3.2 and not dialog_open:
+		dialog_open = true
+		_show_overlay("Guardiao do Portal", "Cavaleiro, as Sombras roubaram os Cristais de Fogo.\nColete os 12, derrote a Sombra Maior no portal\ne atravesse antes que o tempo acabe. Boa sorte!")
+	elif player.global_position.distance_to(npc_pos) > 5.0:
+		dialog_open = false
 	if hp <= 0.0 or time_left <= 0.0:
 		_end_game(false)
 
@@ -602,13 +705,19 @@ func _update_player(delta: float) -> void:
 	var move := (right * input.x - forward * input.y)
 	if move.length() > 1.0:
 		move = move.normalized()
-	var speed := 8.5
+	var speed := 12.0 if running else 8.5
 	if player.is_on_floor():
 		velocity_y = -1.0
+		jumps = 0
 		if jump_queued:
 			velocity_y = 9.5
+			jumps = 1
 	else:
 		velocity_y -= 24.0 * delta
+		if jump_queued and jumps < 2:
+			velocity_y = 8.5
+			jumps = 2
+			_message("Salto duplo!")
 	jump_queued = false
 	player.velocity = Vector3(move.x * speed, velocity_y, move.z * speed)
 	player.move_and_slide()
@@ -681,10 +790,19 @@ func _update_pickups() -> void:
 		var m := gem.mesh as MeshInstance3D
 		if m.global_position.distance_to(player.global_position + Vector3(0, 1.2, 0)) < 2.1:
 			gem.taken = true
+			if gem.get("kind", "cristal") == "moeda":
+				coins += 1
+				total_coins += 1
+				score += 25
+				m.visible = false
+				_message("Moeda! Total: %d" % total_coins)
+				_save_progress()
+				continue
 			crystals += 1
 			score += 100
 			m.visible = false
-			(gem.light as OmniLight3D).visible = false
+			if gem.light:
+				(gem.light as OmniLight3D).visible = false
 			if crystals >= TOTAL_CRYSTALS:
 				_message("Todos os cristais! Corra para o Portal!")
 			else:
@@ -694,3 +812,33 @@ func _update_pickups() -> void:
 		if d < 3.6:
 			score += int(time_left) * 5
 			_end_game(true)
+
+
+func _show_overlay(title: String, body: String) -> void:
+	if overlay:
+		overlay.queue_free()
+	overlay = _full_screen(Color(0.02, 0.01, 0.06, 0.92))
+	var box := _center_box(overlay)
+	var t := _label(box, title, 46, Color(1, 0.65, 0.20))
+	t.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	overlay_label = _label(box, body, 26, Color(0.92, 0.90, 0.98))
+	overlay_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	var close := _button(box, "FECHAR", 28)
+	close.pressed.connect(func() -> void:
+		overlay.queue_free()
+		overlay = null)
+
+func _menu_action(key: String) -> void:
+	match key:
+		"mundos":
+			_show_overlay("Selecionar Mundo", "1. Pradaria Colorida (em breve)\n2. Reino do Deserto (em breve)\n3. Floresta Misteriosa (em breve)\n4. Ilhas Celestiais (em breve)\n5. Castelo Sombrio — JOGAVEL AGORA\n\nToque em JOGAR para entrar no Castelo Sombrio.")
+		"missoes":
+			_show_overlay("Missoes", "Principal: coletar os 12 Cristais de Fogo.\nCombate: derrotar a Sombra Maior do portal.\nColeta: juntar moedas douradas pela arena.\nExploracao: falar com o Guardiao do Portal.")
+		"loja":
+			_show_overlay("Loja do Reino", "Moedas guardadas: %d\n\nCapa Carmesim — 50 moedas\nElmo Dourado — 120 moedas\nEspada de Fogo — 200 moedas\n\nColete moedas jogando para desbloquear." % total_coins)
+		"config":
+			sensitivity = 1.5 if sensitivity < 1.4 else 0.7
+			_save_progress()
+			_show_overlay("Configuracoes", "Sensibilidade da camera: %.1f\nVolume: %d%%\nQualidade: PS2 retro (texturas pixeladas)\nOrientacao: paisagem automatica\n\nToque em CONFIG de novo para alternar a sensibilidade." % [sensitivity, int(volume * 100)])
+		"creditos":
+			_show_overlay("Creditos", "YDRAFIRE: REINO DE CINZAS\n\nCriador: Ikaro (ydrachofs)\nDesenvolvimento: Muse + Ikaro\nEngine: Godot 4\n\nObrigado por jogar!")
