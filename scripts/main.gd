@@ -52,6 +52,20 @@ var running := false
 var sensitivity := 1.0
 var volume := 0.8
 var world_name := "Castelo Sombrio"
+var world_index := 4
+const WORLDS := [
+	{"name": "Pradaria Colorida", "sky": Color(0.35, 0.65, 0.95), "ground": Color(0.25, 0.62, 0.28), "wall": Color(0.45, 0.38, 0.28), "fog": Color(0.65, 0.80, 0.95), "crystals": 8, "time": 300.0, "enemy_hp": 2, "boss_hp": 6},
+	{"name": "Reino do Deserto", "sky": Color(0.98, 0.72, 0.38), "ground": Color(0.85, 0.66, 0.38), "wall": Color(0.72, 0.55, 0.34), "fog": Color(0.95, 0.78, 0.55), "crystals": 10, "time": 280.0, "enemy_hp": 3, "boss_hp": 8},
+	{"name": "Floresta Misteriosa", "sky": Color(0.08, 0.28, 0.22), "ground": Color(0.12, 0.38, 0.20), "wall": Color(0.20, 0.30, 0.20), "fog": Color(0.16, 0.38, 0.30), "crystals": 10, "time": 270.0, "enemy_hp": 3, "boss_hp": 9},
+	{"name": "Ilhas Celestiais", "sky": Color(0.45, 0.55, 0.95), "ground": Color(0.55, 0.62, 0.78), "wall": Color(0.62, 0.66, 0.82), "fog": Color(0.70, 0.78, 1.0), "crystals": 12, "time": 260.0, "enemy_hp": 4, "boss_hp": 11},
+	{"name": "Castelo Sombrio", "sky": Color(0.04, 0.02, 0.10), "ground": Color(0.16, 0.15, 0.22), "wall": Color(0.23, 0.20, 0.30), "fog": Color(0.10, 0.05, 0.18), "crystals": 12, "time": 240.0, "enemy_hp": 3, "boss_hp": 10},
+]
+var unlocked_worlds := 1
+var stars := 0
+var keys := 0
+var checkpoint := Vector3(0, 1.2, 22)
+var moving_platforms: Array = []
+var audio_players: Array = []
 var boss: Dictionary = {}
 var npc_pos := Vector3(6, 0, 18)
 var dialog_open := false
@@ -63,12 +77,16 @@ func _ready() -> void:
 	DisplayServer.screen_set_orientation(DisplayServer.SCREEN_LANDSCAPE)
 	get_tree().root.size_changed.connect(_auto_fit)
 	_load_progress()
+	var w: Dictionary = WORLDS[world_index]
+	world_name = w.name
+	time_left = float(w.time)
 	_build_environment()
 	_build_world()
 	_build_player()
 	_build_enemies()
 	_build_pickups()
 	_build_ui()
+	_start_music()
 	_auto_fit()
 	_show_title()
 
@@ -86,6 +104,9 @@ func _save_progress() -> void:
 	var cfg := ConfigFile.new()
 	cfg.set_value("progresso", "moedas", total_coins)
 	cfg.set_value("progresso", "cristais", crystals)
+	cfg.set_value("progresso", "mundos", unlocked_worlds)
+	cfg.set_value("progresso", "estrelas", stars)
+	cfg.set_value("progresso", "mundo", world_index)
 	cfg.set_value("config", "sensibilidade", sensitivity)
 	cfg.set_value("config", "volume", volume)
 	cfg.save("user://ydrafire_save.cfg")
@@ -94,6 +115,9 @@ func _load_progress() -> void:
 	var cfg := ConfigFile.new()
 	if cfg.load("user://ydrafire_save.cfg") == OK:
 		total_coins = int(cfg.get_value("progresso", "moedas", 0))
+		unlocked_worlds = int(cfg.get_value("progresso", "mundos", 1))
+		stars = int(cfg.get_value("progresso", "estrelas", 0))
+		world_index = clampi(int(cfg.get_value("progresso", "mundo", 4)), 0, 4)
 		sensitivity = float(cfg.get_value("config", "sensibilidade", 1.0))
 		volume = float(cfg.get_value("config", "volume", 0.8))
 
@@ -155,12 +179,12 @@ func _build_environment() -> void:
 	var we := WorldEnvironment.new()
 	var env := Environment.new()
 	env.background_mode = Environment.BG_COLOR
-	env.background_color = Color(0.04, 0.02, 0.10)
+	env.background_color = WORLDS[world_index].sky
 	env.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
 	env.ambient_light_color = Color(0.35, 0.30, 0.55)
 	env.ambient_light_energy = 0.7
 	env.fog_enabled = true
-	env.fog_light_color = Color(0.10, 0.05, 0.18)
+	env.fog_light_color = WORLDS[world_index].fog
 	env.fog_density = 0.012
 	env.tonemap_mode = Environment.TONE_MAPPER_FILMIC
 	env.glow_enabled = true
@@ -177,12 +201,13 @@ func _build_world() -> void:
 	# Chão de pedra em blocos (visual retrô facetado)
 	for x in range(-8, 9):
 		for z in range(-8, 9):
-			var shade := 0.16 + 0.05 * float((x + z) % 2)
-			_box(self, Vector3(x * 4.4, -0.5, z * 4.4), Vector3(4.4, 1, 4.4),
-				Color(shade, shade * 0.9, shade * 1.35))
+			var gc: Color = WORLDS[world_index].ground
+			if (x + z) % 2 == 0:
+				gc = gc.lightened(0.10)
+			_box(self, Vector3(x * 4.4, -0.5, z * 4.4), Vector3(4.4, 1, 4.4), gc)
 	_solid(Vector3(0, -1.2, 0), Vector3(ARENA * 2 + 8, 1, ARENA * 2 + 8), Color(0.1, 0.1, 0.14))
 	# Muralhas do castelo
-	var wall := Color(0.23, 0.20, 0.30)
+	var wall: Color = WORLDS[world_index].wall
 	for side in range(4):
 		var rot := float(side) * PI / 2.0
 		var dir := Vector3(sin(rot), 0, cos(rot))
@@ -319,7 +344,7 @@ func _build_enemies() -> void:
 		_box(e, Vector3(0.45, 2.55, 0), Vector3(0.16, 0.6, 0.16), Color(0.20, 0.12, 0.34))
 		_box(e, Vector3(-0.85, 1.15, 0), Vector3(0.34, 1.25, 0.4), Color(0.10, 0.06, 0.20))
 		_box(e, Vector3(0.85, 1.15, 0), Vector3(0.34, 1.25, 0.4), Color(0.10, 0.06, 0.20))
-		enemies.append({"body": e, "hp": 3, "speed": rng.randf_range(2.2, 3.4),
+		enemies.append({"body": e, "hp": int(WORLDS[world_index].enemy_hp), "speed": rng.randf_range(2.2, 3.4),
 			"phase": rng.randf() * 10.0, "dead": false})
 
 func _build_pickups() -> void:
@@ -357,6 +382,21 @@ func _build_pickups() -> void:
 		coin.position = mp
 		add_child(coin)
 		pickups.append({"mesh": coin, "light": null, "taken": false, "base_y": mp.y, "kind": "moeda"})
+	# Plataformas de plataforma 3D (fixas e moveis) com recompensas no topo
+	var plat_spots := [Vector3(-10, 2.2, 6), Vector3(-6, 3.6, 2), Vector3(-2, 5.0, -2),
+		Vector3(10, 2.2, 6), Vector3(6, 3.6, 2), Vector3(2, 5.0, -2), Vector3(0, 6.4, -8)]
+	for i in range(plat_spots.size()):
+		var pp: Vector3 = plat_spots[i]
+		var plat := _solid(pp, Vector3(3.4, 0.6, 3.4), Color(0.48, 0.36, 0.22))
+		if i % 3 == 2:
+			moving_platforms.append({"body": plat, "base": pp, "phase": float(i)})
+	# Chave dourada, coracao de vida e estrela secreta
+	_box(self, Vector3(0, 7.6, -8), Vector3(0.28, 1.1, 0.28), Color(1, 0.85, 0.2), 2.0)
+	pickups.append({"mesh": get_child(get_child_count() - 1), "light": null, "taken": false, "base_y": 7.6, "kind": "chave"})
+	_box(self, Vector3(-18, 1.3, 18), Vector3(0.85, 0.85, 0.4), Color(0.95, 0.18, 0.28), 1.6)
+	pickups.append({"mesh": get_child(get_child_count() - 1), "light": null, "taken": false, "base_y": 1.3, "kind": "coracao"})
+	_box(self, Vector3(18, 1.5, -18), Vector3(0.9, 0.9, 0.25), Color(1, 0.92, 0.35), 2.2)
+	pickups.append({"mesh": get_child(get_child_count() - 1), "light": null, "taken": false, "base_y": 1.5, "kind": "estrela"})
 	# NPC guardiao com dialogo
 	_box(self, npc_pos + Vector3(0, 0.8, 0), Vector3(0.9, 1.6, 0.6), Color(0.15, 0.45, 0.35))
 	_box(self, npc_pos + Vector3(0, 2.0, 0), Vector3(0.65, 0.65, 0.65), Color(0.92, 0.72, 0.55))
@@ -381,7 +421,7 @@ func _build_pickups() -> void:
 	_box(b, Vector3(0.24, 2.2, -0.47), Vector3(0.2, 0.12, 0.05), Color(1, 0.1, 0.05), 3.0)
 	_box(b, Vector3(-0.55, 2.85, 0), Vector3(0.18, 0.8, 0.18), Color(0.35, 0.12, 0.45))
 	_box(b, Vector3(0.55, 2.85, 0), Vector3(0.18, 0.8, 0.18), Color(0.35, 0.12, 0.45))
-	boss = {"body": b, "hp": 10, "speed": 2.6, "phase": 0.0, "dead": false}
+	boss = {"body": b, "hp": int(WORLDS[world_index].boss_hp), "speed": 2.6, "phase": 0.0, "dead": false}
 	enemies.append(boss)
 
 # ------------------------------------------------------------------ interface
@@ -561,7 +601,7 @@ func _start_game() -> void:
 func _toggle_pause() -> void:
 	if state == "playing":
 		state = "paused"
-		_message("PAUSADO — toque em II para continuar")
+		_show_overlay("Pausa", "Objetivo: coletar %d Cristais e atravessar o Portal.\nCristais: %d  Moedas: %d  Estrelas: %d\n\nToque em II para continuar." % [int(WORLDS[world_index].crystals), crystals, total_coins, stars])
 	elif state == "paused":
 		state = "playing"
 		_message("")
@@ -571,6 +611,10 @@ func _message(text: String) -> void:
 
 func _end_game(won: bool) -> void:
 	state = "win" if won else "lose"
+	if won:
+		unlocked_worlds = maxi(unlocked_worlds, mini(world_index + 2, 5))
+		_save_progress()
+		_play_tone(660.0, 0.35)
 	hud.visible = false
 	for child in end_screen.get_children():
 		if child is VBoxContainer:
@@ -656,6 +700,14 @@ func _process(delta: float) -> void:
 		return
 	if state != "playing":
 		return
+	for mp in moving_platforms:
+		(mp.body as Node3D).position = mp.base + Vector3(sin(t * 0.9 + mp.phase) * 2.6, 0, 0)
+	if player.global_position.z < -10.0 and checkpoint.z > -10.0:
+		checkpoint = Vector3(0, 1.2, -12)
+		_message("Ponto de verificacao!")
+	if player.global_position.y < -6.0:
+		player.global_position = checkpoint
+		hp -= 10.0
 	time_left -= delta
 	attack_cooldown = maxf(attack_cooldown - delta, 0.0)
 	hurt_cooldown = maxf(hurt_cooldown - delta, 0.0)
@@ -712,6 +764,7 @@ func _update_player(delta: float) -> void:
 		if jump_queued:
 			velocity_y = 9.5
 			jumps = 1
+			_play_tone(520.0, 0.12)
 	else:
 		velocity_y -= 24.0 * delta
 		if jump_queued and jumps < 2:
@@ -781,6 +834,7 @@ func _update_enemies(delta: float, t: float) -> void:
 			hurt_cooldown = 0.9
 			hp -= 12.0
 			_message("A Sombra te atingiu!")
+			_play_tone(160.0, 0.22)
 			player.global_position -= dir * 1.4
 
 func _update_pickups() -> void:
@@ -790,12 +844,30 @@ func _update_pickups() -> void:
 		var m := gem.mesh as MeshInstance3D
 		if m.global_position.distance_to(player.global_position + Vector3(0, 1.2, 0)) < 2.1:
 			gem.taken = true
-			if gem.get("kind", "cristal") == "moeda":
+			var kind: String = gem.get("kind", "cristal")
+			if kind in ["chave", "coracao", "estrela"]:
+				m.visible = false
+				if kind == "chave":
+					keys += 1
+					score += 200
+					_message("Chave Dourada! O portal esta aberto.")
+				elif kind == "coracao":
+					hp = minf(hp + 40.0, 100.0)
+					_message("Vida restaurada!")
+				else:
+					stars += 1
+					score += 300
+					_message("Estrela secreta! Total: %d" % stars)
+				_play_tone(880.0, 0.16)
+				_save_progress()
+				continue
+			if kind == "moeda":
 				coins += 1
 				total_coins += 1
 				score += 25
 				m.visible = false
 				_message("Moeda! Total: %d" % total_coins)
+				_play_tone(1320.0, 0.10)
 				_save_progress()
 				continue
 			crystals += 1
@@ -803,11 +875,11 @@ func _update_pickups() -> void:
 			m.visible = false
 			if gem.light:
 				(gem.light as OmniLight3D).visible = false
-			if crystals >= TOTAL_CRYSTALS:
+			if crystals >= int(WORLDS[world_index].crystals):
 				_message("Todos os cristais! Corra para o Portal!")
 			else:
 				_message("Cristal de Fogo %d/%d" % [crystals, TOTAL_CRYSTALS])
-	if crystals >= TOTAL_CRYSTALS:
+	if crystals >= int(WORLDS[world_index].crystals):
 		var d := player.global_position.distance_to(Vector3(0, player.global_position.y, -27))
 		if d < 3.6:
 			score += int(time_left) * 5
@@ -831,14 +903,84 @@ func _show_overlay(title: String, body: String) -> void:
 func _menu_action(key: String) -> void:
 	match key:
 		"mundos":
-			_show_overlay("Selecionar Mundo", "1. Pradaria Colorida (em breve)\n2. Reino do Deserto (em breve)\n3. Floresta Misteriosa (em breve)\n4. Ilhas Celestiais (em breve)\n5. Castelo Sombrio — JOGAVEL AGORA\n\nToque em JOGAR para entrar no Castelo Sombrio.")
+			_show_world_select()
 		"missoes":
 			_show_overlay("Missoes", "Principal: coletar os 12 Cristais de Fogo.\nCombate: derrotar a Sombra Maior do portal.\nColeta: juntar moedas douradas pela arena.\nExploracao: falar com o Guardiao do Portal.")
 		"loja":
-			_show_overlay("Loja do Reino", "Moedas guardadas: %d\n\nCapa Carmesim — 50 moedas\nElmo Dourado — 120 moedas\nEspada de Fogo — 200 moedas\n\nColete moedas jogando para desbloquear." % total_coins)
+			if total_coins >= 50:
+				total_coins -= 50
+				_save_progress()
+				_show_overlay("Loja do Reino", "Capa Carmesim comprada!\nMoedas restantes: %d" % total_coins)
+			else:
+				_show_overlay("Loja do Reino", "Moedas guardadas: %d\n\nCapa Carmesim — 50 moedas\nElmo Dourado — 120 moedas\nEspada de Fogo — 200 moedas\n\nColete moedas jogando. Ao abrir a loja com 50+, a capa e comprada." % total_coins)
 		"config":
 			sensitivity = 1.5 if sensitivity < 1.4 else 0.7
 			_save_progress()
 			_show_overlay("Configuracoes", "Sensibilidade da camera: %.1f\nVolume: %d%%\nQualidade: PS2 retro (texturas pixeladas)\nOrientacao: paisagem automatica\n\nToque em CONFIG de novo para alternar a sensibilidade." % [sensitivity, int(volume * 100)])
 		"creditos":
 			_show_overlay("Creditos", "YDRAFIRE: REINO DE CINZAS\n\nCriador: Ikaro (ydrachofs)\nDesenvolvimento: Muse + Ikaro\nEngine: Godot 4\n\nObrigado por jogar!")
+
+
+func _play_tone(freq: float, duration: float) -> void:
+	var player_audio := AudioStreamPlayer.new()
+	var wav := AudioStreamWAV.new()
+	wav.format = AudioStreamWAV.FORMAT_8_BITS
+	wav.mix_rate = 22050
+	var frames := int(22050.0 * duration)
+	var data := PackedByteArray()
+	data.resize(frames)
+	for i in range(frames):
+		var env := 1.0 - float(i) / float(frames)
+		data[i] = int(128.0 + 70.0 * env * sin(TAU * freq * float(i) / 22050.0))
+	wav.data = data
+	player_audio.stream = wav
+	player_audio.volume_db = linear_to_db(maxf(volume, 0.01))
+	add_child(player_audio)
+	player_audio.play()
+	player_audio.finished.connect(player_audio.queue_free)
+
+
+func _show_world_select() -> void:
+	if overlay:
+		overlay.queue_free()
+	overlay = _full_screen(Color(0.02, 0.01, 0.06, 0.94))
+	var box := _center_box(overlay)
+	var title := _label(box, "Selecionar Mundo", 46, Color(1, 0.65, 0.20))
+	title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	for i in range(WORLDS.size()):
+		var unlocked := i < unlocked_worlds or i == 4
+		var label := "%d. %s%s" % [i + 1, WORLDS[i].name, "" if unlocked else "  (bloqueado)"]
+		var b := _button(box, label, 26)
+		b.disabled = not unlocked
+		var idx := i
+		b.pressed.connect(func() -> void:
+			world_index = idx
+			_save_progress()
+			get_tree().reload_current_scene())
+	var close := _button(box, "VOLTAR", 26)
+	close.pressed.connect(func() -> void:
+		overlay.queue_free()
+		overlay = null)
+
+
+func _start_music() -> void:
+	var music := AudioStreamPlayer.new()
+	var wav := AudioStreamWAV.new()
+	wav.format = AudioStreamWAV.FORMAT_8_BITS
+	wav.mix_rate = 22050
+	wav.loop_mode = AudioStreamWAV.LOOP_FORWARD
+	var notes := [220.0, 261.6, 329.6, 261.6, 196.0, 246.9, 293.7, 246.9]
+	var frames_per := 11025
+	var data := PackedByteArray()
+	data.resize(frames_per * notes.size())
+	for n in range(notes.size()):
+		for i in range(frames_per):
+			var idx := n * frames_per + i
+			var env := sin(PI * float(i) / float(frames_per))
+			data[idx] = int(128.0 + 34.0 * env * sin(TAU * notes[n] * float(i) / 22050.0))
+	wav.data = data
+	wav.loop_end = data.size()
+	music.stream = wav
+	music.volume_db = -16.0
+	add_child(music)
+	music.play()

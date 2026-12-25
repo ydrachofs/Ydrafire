@@ -3,9 +3,12 @@
 Jogo 3D completo em Godot 4, estilo retrô PS1, feito para celular (paisagem).
 
 ## O jogo
-Você é o cavaleiro do Ydrafire. Colete os **12 Cristais de Fogo** espalhados
-pela arena do castelo, derrote as **Sombras** com a espada e atravesse o
-**Portal de Fogo** antes que os 4 minutos acabem.
+Você é o cavaleiro do Ydrafire. Escolha entre **5 mundos jogáveis** (Pradaria, Deserto, Floresta, Ilhas
+Celestiais e Castelo Sombrio), cada um com paleta, dificuldade, chefão e
+tempo próprios. Colete os Cristais de Fogo, moedas, chave, coração e
+estrela secreta, fale com o Guardião, suba nas plataformas (fixas e
+móveis), derrote a Sombra Maior e atravesse o Portal. Vencer desbloqueia
+o próximo mundo; moedas, estrelas e configurações ficam salvos.
 
 - Tela de entrada com título e história
 - Tela de carregamento com barra de progresso
