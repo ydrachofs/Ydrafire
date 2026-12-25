@@ -50,6 +50,10 @@ var total_coins := 0
 var jumps := 0
 var running := false
 var crouching := false
+var swimming := false
+var climbing := false
+var water_center := Vector3(-20, 0, -6)
+var climb_zones: Array = []
 var achievements: Array[String] = []
 var sensitivity := 1.0
 var volume := 0.8
@@ -399,6 +403,27 @@ func _build_pickups() -> void:
 	pickups.append({"mesh": get_child(get_child_count() - 1), "light": null, "taken": false, "base_y": 1.3, "kind": "coracao"})
 	_box(self, Vector3(18, 1.5, -18), Vector3(0.9, 0.9, 0.25), Color(1, 0.92, 0.35), 2.2)
 	pickups.append({"mesh": get_child(get_child_count() - 1), "light": null, "taken": false, "base_y": 1.5, "kind": "estrela"})
+	# Lago para nadar (canto oeste) com superficie animada
+	var water := MeshInstance3D.new()
+	var wmesh := BoxMesh.new()
+	wmesh.size = Vector3(15, 0.35, 15)
+	var wmat := StandardMaterial3D.new()
+	wmat.albedo_color = Color(0.10, 0.45, 0.85, 0.72)
+	wmat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	wmat.emission_enabled = true
+	wmat.emission = Color(0.05, 0.25, 0.55)
+	wmat.emission_energy_multiplier = 0.7
+	wmesh.material = wmat
+	water.mesh = wmesh
+	water.position = water_center + Vector3(0, 0.55, 0)
+	water.name = "Lago"
+	add_child(water)
+	_box(self, water_center + Vector3(0, 0.18, 0), Vector3(16.5, 0.4, 16.5), Color(0.55, 0.48, 0.34))
+	# Vinhas escalaveis nas torres leste/oeste
+	for vx in [-30.5, 30.5]:
+		for i in range(9):
+			_box(self, Vector3(vx, 1.2 + i * 1.15, 24), Vector3(0.55, 1.1, 0.35), Color(0.16, 0.55, 0.22), 0.4)
+		climb_zones.append(Vector3(vx, 0, 24))
 	# NPC guardiao com dialogo
 	_box(self, npc_pos + Vector3(0, 0.8, 0), Vector3(0.9, 1.6, 0.6), Color(0.15, 0.45, 0.35))
 	_box(self, npc_pos + Vector3(0, 2.0, 0), Vector3(0.65, 0.65, 0.65), Color(0.92, 0.72, 0.55))
@@ -781,8 +806,23 @@ func _update_player(delta: float) -> void:
 	var move := (right * input.x - forward * input.y)
 	if move.length() > 1.0:
 		move = move.normalized()
-	var speed := (12.0 if running else 8.5) * (0.45 if crouching else 1.0)
-	if player.is_on_floor():
+	var speed := (12.0 if running else 8.5) * (0.45 if crouching else 1.0) * (0.55 if swimming else 1.0)
+	swimming = absf(player.global_position.x - water_center.x) < 7.5 \
+		and absf(player.global_position.z - water_center.z) < 7.5 \
+		and player.global_position.y < 1.6
+	climbing = false
+	for zone in climb_zones:
+		if Vector2(player.global_position.x - zone.x, player.global_position.z - zone.z).length() < 2.4 \
+				and absf(input.y) > 0.25:
+			climbing = true
+	if climbing:
+		velocity_y = -input.y * 4.5
+		_message("Escalando...")
+	elif swimming:
+		velocity_y = lerpf(velocity_y, 0.6 if jump_queued else -0.4, delta * 5.0)
+		if player.global_position.y > 1.15:
+			velocity_y = minf(velocity_y, 0.0)
+	elif player.is_on_floor():
 		velocity_y = -1.0
 		jumps = 0
 		if jump_queued:
