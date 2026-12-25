@@ -49,6 +49,8 @@ var coins := 0
 var total_coins := 0
 var jumps := 0
 var running := false
+var crouching := false
+var achievements: Array[String] = []
 var sensitivity := 1.0
 var volume := 0.8
 var world_name := "Castelo Sombrio"
@@ -569,6 +571,21 @@ func _build_ui() -> void:
 	run.position = Vector2(-186, -330)
 	run.toggle_mode = true
 	run.toggled.connect(func(on: bool) -> void: running = on)
+	var crouch := _button(hud, "AGACHAR", 22)
+	crouch.custom_minimum_size = Vector2(150, 66)
+	crouch.set_anchors_preset(Control.PRESET_BOTTOM_RIGHT)
+	crouch.position = Vector2(-186, -412)
+	crouch.toggle_mode = true
+	crouch.toggled.connect(func(on: bool) -> void: crouching = on)
+	var act := _button(hud, "USAR", 24)
+	act.custom_minimum_size = Vector2(150, 66)
+	act.set_anchors_preset(Control.PRESET_BOTTOM_RIGHT)
+	act.position = Vector2(-352, -330)
+	act.pressed.connect(func() -> void:
+		if player.global_position.distance_to(npc_pos) < 4.0:
+			_show_overlay("Guardiao do Portal", "Missao: %d cristais, derrote a Sombra Maior\ne atravesse o Portal. Moedas: %d  Estrelas: %d" % [int(WORLDS[world_index].crystals), total_coins, stars])
+		else:
+			_message("Nada para usar aqui."))
 	var jmp := _button(hud, "PULAR", 27)
 	jmp.custom_minimum_size = Vector2(168, 92)
 	jmp.set_anchors_preset(Control.PRESET_BOTTOM_RIGHT)
@@ -609,9 +626,16 @@ func _toggle_pause() -> void:
 func _message(text: String) -> void:
 	message_label.text = text
 
+func _unlock_achievement(name: String) -> void:
+	if name not in achievements:
+		achievements.append(name)
+		_message("Conquista: " + name)
+		_play_tone(1046.0, 0.25)
+
 func _end_game(won: bool) -> void:
 	state = "win" if won else "lose"
 	if won:
+		_unlock_achievement("Guardiao do Portal")
 		unlocked_worlds = maxi(unlocked_worlds, mini(world_index + 2, 5))
 		_save_progress()
 		_play_tone(660.0, 0.35)
@@ -757,7 +781,7 @@ func _update_player(delta: float) -> void:
 	var move := (right * input.x - forward * input.y)
 	if move.length() > 1.0:
 		move = move.normalized()
-	var speed := 12.0 if running else 8.5
+	var speed := (12.0 if running else 8.5) * (0.45 if crouching else 1.0)
 	if player.is_on_floor():
 		velocity_y = -1.0
 		jumps = 0
@@ -773,6 +797,7 @@ func _update_player(delta: float) -> void:
 			_message("Salto duplo!")
 	jump_queued = false
 	player.velocity = Vector3(move.x * speed, velocity_y, move.z * speed)
+	player.scale.y = lerpf(player.scale.y, 0.62 if crouching else 1.0, delta * 10.0)
 	player.move_and_slide()
 	player.global_position.x = clampf(player.global_position.x, -ARENA + 1.5, ARENA - 1.5)
 	player.global_position.z = clampf(player.global_position.z, -ARENA + 1.5, ARENA - 1.5)
@@ -820,7 +845,9 @@ func _update_enemies(delta: float, t: float) -> void:
 		var to_player := player.global_position - body.global_position
 		to_player.y = 0.0
 		var dist := to_player.length()
-		var dir := to_player.normalized() if dist > 0.01 else Vector3.ZERO
+		var dir := to_player.normalized()
+		if dist > 18.0:
+			dir = Vector3(sin(t * 0.6 + float(enemy.phase)), 0, cos(t * 0.6 + float(enemy.phase))) if dist > 0.01 else Vector3.ZERO
 		var chase := dist < 26.0
 		var vel: Vector3 = dir * float(enemy.speed) if chase and dist > 1.7 else Vector3.ZERO
 		body.velocity = Vector3(vel.x, -6.0, vel.z)
@@ -867,6 +894,8 @@ func _update_pickups() -> void:
 				score += 25
 				m.visible = false
 				_message("Moeda! Total: %d" % total_coins)
+				if total_coins >= 10:
+					_unlock_achievement("Colecionador")
 				_play_tone(1320.0, 0.10)
 				_save_progress()
 				continue
@@ -905,7 +934,7 @@ func _menu_action(key: String) -> void:
 		"mundos":
 			_show_world_select()
 		"missoes":
-			_show_overlay("Missoes", "Principal: coletar os 12 Cristais de Fogo.\nCombate: derrotar a Sombra Maior do portal.\nColeta: juntar moedas douradas pela arena.\nExploracao: falar com o Guardiao do Portal.")
+			_show_overlay("Missoes", "Principal: coletar os 12 Cristais de Fogo.\nCombate: derrotar a Sombra Maior do portal.\nColeta: juntar moedas douradas pela arena.\nExploracao: falar com o Guardiao do Portal.\n\nInventario: %d moedas, %d estrelas, %d chaves.\nConquistas: %s" % [total_coins, stars, keys, ", ".join(achievements) if achievements else "nenhuma ainda"])
 		"loja":
 			if total_coins >= 50:
 				total_coins -= 50
