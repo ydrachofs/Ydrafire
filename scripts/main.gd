@@ -54,6 +54,8 @@ var swimming := false
 var climbing := false
 var water_center := Vector3(-20, 0, -6)
 var climb_zones: Array = []
+var switches: Array = []
+var gates: Array = []
 var achievements: Array[String] = []
 var sensitivity := 1.0
 var volume := 0.8
@@ -424,6 +426,19 @@ func _build_pickups() -> void:
 		for i in range(9):
 			_box(self, Vector3(vx, 1.2 + i * 1.15, 24), Vector3(0.55, 1.1, 0.35), Color(0.16, 0.55, 0.22), 0.4)
 		climb_zones.append(Vector3(vx, 0, 24))
+	# Portao trancado guardando o portal (abre com a Chave Dourada)
+	var gate := _solid(Vector3(0, 2.6, -22.5), Vector3(7, 5.2, 0.7), Color(0.32, 0.26, 0.16))
+	for gx in range(-3, 4):
+		_box(gate, Vector3(gx * 1.0, 0, -0.45), Vector3(0.28, 5.2, 0.18), Color(0.55, 0.48, 0.30))
+	_box(gate, Vector3(0, 0.4, -0.55), Vector3(1.1, 1.4, 0.25), Color(1, 0.85, 0.2), 1.8)
+	gates.append({"body": gate, "open": false, "needs_key": true, "base_y": 2.6})
+	# Interruptor de pressao que abre portao lateral com tesouro
+	_box(self, Vector3(14, 0.25, 14), Vector3(2.2, 0.5, 2.2), Color(0.75, 0.22, 0.18), 1.2)
+	switches.append({"pos": Vector3(14, 0, 14), "pressed": false})
+	var gate2 := _solid(Vector3(24, 2.2, 8), Vector3(0.7, 4.4, 6), Color(0.30, 0.34, 0.42))
+	gates.append({"body": gate2, "open": false, "needs_key": false, "base_y": 2.2})
+	_solid(Vector3(24, 1.6, 4.6), Vector3(0.7, 3.2, 0.7), Color(0.30, 0.34, 0.42))
+	_solid(Vector3(24, 1.6, 11.4), Vector3(0.7, 3.2, 0.7), Color(0.30, 0.34, 0.42))
 	# NPC guardiao com dialogo
 	_box(self, npc_pos + Vector3(0, 0.8, 0), Vector3(0.9, 1.6, 0.6), Color(0.15, 0.45, 0.35))
 	_box(self, npc_pos + Vector3(0, 2.0, 0), Vector3(0.65, 0.65, 0.65), Color(0.92, 0.72, 0.55))
@@ -757,6 +772,22 @@ func _process(delta: float) -> void:
 	if player.global_position.y < -6.0:
 		player.global_position = checkpoint
 		hp -= 10.0
+	for sw in switches:
+		if not sw.pressed and player.global_position.distance_to(sw.pos) < 1.8:
+			sw.pressed = true
+			_play_tone(740.0, 0.2)
+			_message("Interruptor ativado! Um portao se abriu.")
+			if gates.size() > 1:
+				gates[1].open = true
+	for g in gates:
+		if g.needs_key and not g.open and keys > 0 \
+				and player.global_position.distance_to(Vector3(0, 1, -22.5)) < 4.5:
+			g.open = true
+			_play_tone(587.0, 0.3)
+			_message("Chave Dourada usada! Portao do portal aberto.")
+		if g.open:
+			var gb := g.body as Node3D
+			gb.position.y = lerpf(gb.position.y, g.base_y - 5.4, delta * 2.2)
 	time_left -= delta
 	attack_cooldown = maxf(attack_cooldown - delta, 0.0)
 	hurt_cooldown = maxf(hurt_cooldown - delta, 0.0)
