@@ -31,3 +31,8 @@ o próximo mundo; moedas, estrelas e configurações ficam salvos.
 - `scripts/main.gd` — jogo completo (mundo, atores, IA, HUD, controles)
 - `export_presets.cfg` — preset de exportação Android
 - `icon.svg` — ícone do jogo
+
+
+---
+
+Criado por A.P.E.X for by YDRA

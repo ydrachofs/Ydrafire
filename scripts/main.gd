@@ -1162,7 +1162,7 @@ func _menu_action(key: String) -> void:
 			_save_progress()
 			_show_overlay("Configuracoes", "Sensibilidade da camera: %.1f\nVolume: %d%%\nQualidade: PS2 retro (texturas pixeladas)\nOrientacao: paisagem automatica\n\nToque em CONFIG de novo para alternar a sensibilidade." % [sensitivity, int(volume * 100)])
 		"creditos":
-			_show_overlay("Creditos", "YDRAFIRE: REINO DE CINZAS\n\nCriador: Ikaro (ydrachofs)\nDesenvolvimento: Muse + Ikaro\nEngine: Godot 4\n\nObrigado por jogar!")
+			_show_overlay("Creditos", "YDRAFIRE: REINO DE CINZAS\n\nCriado por A.P.E.X for by YDRA\n\nEngine: Godot 4\n\nObrigado por jogar!")
 
 
 func _play_tone(freq: float, duration: float) -> void:
