@@ -60,6 +60,8 @@ var water_center := Vector3(-20, 0, -6)
 var climb_zones: Array = []
 var switches: Array = []
 var gates: Array = []
+var chests: Array = []
+var rare_items: Array[String] = []
 var achievements: Array[String] = []
 var sensitivity := 1.0
 var volume := 0.8
@@ -443,6 +445,21 @@ func _build_pickups() -> void:
 	gates.append({"body": gate2, "open": false, "needs_key": false, "base_y": 2.2})
 	_solid(Vector3(24, 1.6, 4.6), Vector3(0.7, 3.2, 0.7), Color(0.30, 0.34, 0.42))
 	_solid(Vector3(24, 1.6, 11.4), Vector3(0.7, 3.2, 0.7), Color(0.30, 0.34, 0.42))
+	# Baus de tesouro com itens raros (abrir com USAR)
+	var chest_data := [
+		[Vector3(27, 0, 8), "Espada de Fogo", 300],
+		[Vector3(-27, 0, 26), "Amuleto do Guardiao", 250],
+		[Vector3(0, 0, 28), "Botas do Vento", 200],
+	]
+	for cd in chest_data:
+		var cp: Vector3 = cd[0]
+		var chest := Node3D.new()
+		chest.position = cp
+		add_child(chest)
+		_box(chest, Vector3(0, 0.55, 0), Vector3(1.7, 1.1, 1.2), Color(0.42, 0.26, 0.12))
+		var lid := _box(chest, Vector3(0, 1.25, -0.15), Vector3(1.8, 0.45, 1.3), Color(0.55, 0.34, 0.16))
+		_box(chest, Vector3(0, 0.95, -0.65), Vector3(0.4, 0.55, 0.12), Color(1, 0.85, 0.2), 1.6)
+		chests.append({"pos": cp, "lid": lid, "item": cd[1], "points": cd[2], "open": false})
 	# NPC guardiao com dialogo
 	_box(self, npc_pos + Vector3(0, 0.8, 0), Vector3(0.9, 1.6, 0.6), Color(0.15, 0.45, 0.35))
 	_box(self, npc_pos + Vector3(0, 2.0, 0), Vector3(0.65, 0.65, 0.65), Color(0.92, 0.72, 0.55))
@@ -641,7 +658,23 @@ func _build_ui() -> void:
 	act.set_anchors_preset(Control.PRESET_BOTTOM_RIGHT)
 	act.position = Vector2(-352, -330)
 	act.pressed.connect(func() -> void:
-		if player.global_position.distance_to(npc_pos) < 4.0:
+		var opened := false
+		for c in chests:
+			if not c.open and player.global_position.distance_to(c.pos) < 3.2:
+				c.open = true
+				opened = true
+				(c.lid as Node3D).rotation_degrees.x = -68.0
+				rare_items.append(c.item)
+				score += int(c.points)
+				total_coins += 15
+				_play_tone(988.0, 0.3)
+				_unlock_achievement("Cacador de Tesouros")
+				_save_progress()
+				_show_overlay("Item raro!", "Voce encontrou: %s\n+%d pontos e +15 moedas." % [c.item, int(c.points)])
+				break
+		if opened:
+			pass
+		elif player.global_position.distance_to(npc_pos) < 4.0:
 			_show_overlay("Guardiao do Portal", "Missao: %d cristais, derrote a Sombra Maior\ne atravesse o Portal. Moedas: %d  Estrelas: %d" % [int(WORLDS[world_index].crystals), total_coins, stars])
 		else:
 			_message("Nada para usar aqui."))
@@ -1038,7 +1071,7 @@ func _menu_action(key: String) -> void:
 		"mundos":
 			_show_world_select()
 		"missoes":
-			_show_overlay("Missoes", "Principal: coletar os 12 Cristais de Fogo.\nCombate: derrotar a Sombra Maior do portal.\nColeta: juntar moedas douradas pela arena.\nExploracao: falar com o Guardiao do Portal.\n\nInventario: %d moedas, %d estrelas, %d chaves.\nConquistas: %s" % [total_coins, stars, keys, ", ".join(achievements) if achievements else "nenhuma ainda"])
+			_show_overlay("Missoes", "Principal: coletar os 12 Cristais de Fogo.\nCombate: derrotar a Sombra Maior do portal.\nColeta: juntar moedas douradas pela arena.\nExploracao: falar com o Guardiao do Portal.\n\nInventario: %d moedas, %d estrelas, %d chaves.\nItens raros: %s\nConquistas: %s" % [total_coins, stars, keys, ", ".join(rare_items) if rare_items else "nenhum", ", ".join(achievements) if achievements else "nenhuma ainda"])
 		"loja":
 			if total_coins >= 50:
 				total_coins -= 50
