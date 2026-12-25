@@ -37,6 +37,16 @@ var hp_bar: ProgressBar
 var boss_bar: ProgressBar
 var boss_label: Label
 var boss_intro_done := false
+var intro_time := 0.0
+var intro_label: Label
+var intro_screen: Control
+const INTRO_LINES := [
+	"Ha muito tempo, os cinco reinos viviam em paz...",
+	"protegidos pelos Cristais de Fogo do Ydrafire.",
+	"Ate que as Sombras despertaram e roubaram os cristais.",
+	"Um jovem cavaleiro foi escolhido para recupera-los.",
+	"A jornada comeca agora. Boa sorte, cavaleiro!",
+]
 var boss_max_hp := 10
 var info_label: Label
 var message_label: Label
@@ -102,7 +112,7 @@ func _ready() -> void:
 	_build_ui()
 	_start_music()
 	_auto_fit()
-	_show_title()
+	_show_intro()
 
 func _auto_fit() -> void:
 	# Enquadra o jogo automaticamente em qualquer tela/orientacao.
@@ -802,6 +812,16 @@ func _process(delta: float) -> void:
 			var m := gem.mesh as MeshInstance3D
 			m.rotation.y += delta * 2.4
 			m.position.y = gem.base_y + 0.28 * sin(t * 2.6 + m.position.x)
+	if state == "intro":
+		intro_time += delta
+		cam_yaw += delta * 0.22
+		_update_camera(34.0 - intro_time * 0.8, 14.0 - intro_time * 0.35)
+		var line := mini(int(intro_time / 3.2), INTRO_LINES.size() - 1)
+		if intro_label:
+			intro_label.text = INTRO_LINES[line]
+		if intro_time >= 16.5:
+			_end_intro()
+		return
 	if state == "title":
 		cam_yaw += delta * 0.12
 		_update_camera(26.0, 9.0)
@@ -1150,3 +1170,23 @@ func _start_music() -> void:
 	music.volume_db = -16.0
 	add_child(music)
 	music.play()
+
+
+func _show_intro() -> void:
+	state = "intro"
+	intro_time = 0.0
+	intro_screen = _full_screen(Color(0, 0, 0, 0.35))
+	var box := _center_box(intro_screen)
+	var spacer := Control.new()
+	spacer.custom_minimum_size = Vector2(10, 300)
+	box.add_child(spacer)
+	intro_label = _label(box, INTRO_LINES[0], 36, Color(1, 0.92, 0.78))
+	intro_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	var skip := _button(box, "PULAR CENA", 26)
+	skip.pressed.connect(_end_intro)
+
+func _end_intro() -> void:
+	if intro_screen:
+		intro_screen.queue_free()
+		intro_screen = null
+	_show_title()
