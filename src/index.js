@@ -64,6 +64,7 @@ async function handle(sock, msg) {
   if (!added) return; // duplicada
   // feedback instantaneo: "digitando..." enquanto a Muse pensa
   sock.sendPresenceUpdate('composing', jid).catch(() => {});
+  setTimeout(() => sock.sendPresenceUpdate('paused', jid).catch(() => {}), 8000);
   // comandos locais instantaneos (sem esperar a Muse)
   if (text === `${config.prefix}ping`) { await send(sock, jid, 'pong 🏓'); return; }
   if (text === `${config.prefix}status`) { await send(sock, jid, `Muse online ✅ mensagens registradas: ${store.metrics().total}`); return; }
