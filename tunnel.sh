@@ -2,7 +2,7 @@
 # Serveo com reconexao automatica + publica a URL nova no ntfy para a Muse achar sozinha.
 TOPIC="muse-ikaro-bot-7f3a9c"
 while true; do
-  ssh -o StrictHostKeyChecking=no -o ServerAliveInterval=30 -R 80:127.0.0.1:8787 serveo.net 2>&1 | while IFS= read -r line; do
+  ssh -o StrictHostKeyChecking=no -o ServerAliveInterval=30 -o ExitOnForwardFailure=yes -R 80:127.0.0.1:8787 serveo.net 2>&1 | while IFS= read -r line; do
     echo "$line"
     URL=$(echo "$line" | grep -oE 'https://[a-zA-Z0-9.-]+\.serveousercontent\.com' | head -1)
     if [ -n "$URL" ]; then
