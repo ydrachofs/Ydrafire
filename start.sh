@@ -1,0 +1,15 @@
+#!/data/data/com.termux/files/usr/bin/bash
+# UM comando so: sobe bot + tunel juntos.
+cd "$(dirname "$0")"
+git pull 2>/dev/null || true
+termux-wake-lock 2>/dev/null || true
+[ -f .env ] || cp .env.example .env
+[ -d node_modules ] || npm install --allow-git=all
+bash tunnel.sh &
+TUNNEL_PID=$!
+trap "kill $TUNNEL_PID" EXIT
+while true; do
+  node src/index.js
+  echo "Bot caiu, reiniciando em 5s..."
+  sleep 5
+done
