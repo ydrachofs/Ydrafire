@@ -9,6 +9,7 @@ const {
   fetchLatestBaileysVersion,
 } = require('@whiskeysockets/baileys');
 const config = require('./config');
+process.on('unhandledRejection', (e) => console.log('⚠️ erro ignorado:', e && e.message));
 const ai = require('./ai');
 const store = require('./store');
 const { startApi } = require('./api');
