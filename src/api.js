@@ -4,7 +4,7 @@
 const http = require('http');
 const store = require('./store');
 
-function startApi({ port, token, getStatus, sendReply, getAutoReply, setAutoReply }) {
+function startApi({ port, token, getStatus, sendReply, sendMedia, getAutoReply, setAutoReply }) {
   if (!token) console.log('⚠️  API sem token (modo teste). Para uso real, defina API_TOKEN no .env.');
   const server = http.createServer(async (req, res) => {
     res.setHeader('Access-Control-Allow-Origin', '*');
@@ -30,13 +30,18 @@ function startApi({ port, token, getStatus, sendReply, getAutoReply, setAutoRepl
       if (req.method === 'GET' && url.pathname === '/api/conversations') {
         return send(200, { ok: true, conversations: store.conversations() });
       }
-      if (req.method === 'POST' && (url.pathname === '/api/reply' || url.pathname === '/api/mode')) {
+      if (req.method === 'POST' && ['/api/reply','/api/mode','/api/send-media'].includes(url.pathname)) {
         let body = '';
         for await (const chunk of req) body += chunk;
         const data = JSON.parse(body || '{}');
         if (url.pathname === '/api/mode') {
           setAutoReply(Boolean(data.autoReply));
           return send(200, { ok: true, autoReply: getAutoReply() });
+        }
+        if (url.pathname === '/api/send-media') {
+          if (!data.jid || !data.url) return send(400, { ok: false, error: 'jid e url obrigatorios' });
+          await sendMedia(data.jid, data);
+          return send(200, { ok: true });
         }
         if (!data.jid || !data.text) return send(400, { ok: false, error: 'jid e text obrigatorios' });
         await sendReply(data.jid, String(data.text));

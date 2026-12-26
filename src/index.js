@@ -152,6 +152,18 @@ startApi({
     if (!sockRef || !connected) throw new Error('WhatsApp nao conectado');
     await send(sockRef, jid, text);
   },
+  sendMedia: async (jid, { url, type, caption, fileName }) => {
+    if (!sockRef || !connected) throw new Error('WhatsApp nao conectado');
+    const media = { url };
+    let content;
+    if (type === 'image') content = { image: media, caption };
+    else if (type === 'video') content = { video: media, caption };
+    else if (type === 'audio') content = { audio: media, mimetype: 'audio/mp4', ptt: true };
+    else if (type === 'sticker') content = { sticker: media };
+    else content = { document: media, fileName: fileName || 'arquivo', caption };
+    await sockRef.sendMessage(jid, content);
+    store.add({ jid, name: 'Muse', isGroup: jid.endsWith('@g.us'), direction: 'out', text: `[${type || 'document'}] ${caption || url}` });
+  },
 });
 
 start().catch((e) => {
