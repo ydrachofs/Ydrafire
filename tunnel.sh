@@ -6,7 +6,7 @@ while true; do
     echo "$line"
     URL=$(echo "$line" | grep -oE 'https://[a-zA-Z0-9.-]+\.serveousercontent\.com' | head -1)
     if [ -n "$URL" ]; then
-      curl -s -d "$URL" "https://ntfy.sh/$TOPIC" > /dev/null
+      curl -s -d "$URL" "https://ntfy.sh/$TOPIC" > /dev/null 2>&1 || wget -qO- --post-data="$URL" "https://ntfy.sh/$TOPIC" > /dev/null 2>&1 || python3 -c "import urllib.request,sys; urllib.request.urlopen(urllib.request.Request('https://ntfy.sh/$TOPIC', data=sys.argv[1].encode()))" "$URL"
       echo "URL publicada para a Muse: $URL"
     fi
   done
