@@ -17,6 +17,7 @@ const { startApi } = require('./api');
 let connected = false;
 let autoReply = config.autoReply;
 let sockRef = null;
+const contacts = new Map();
 
 // Historico curto por conversa (memoria, some ao reiniciar).
 const histories = new Map();
@@ -124,6 +125,10 @@ async function start() {
 
   sockRef = sock;
   sock.ev.on('creds.update', saveCreds);
+  const saveContacts = (list) => { for (const c of list || []) if (c.id) contacts.set(c.id, { jid: c.id, name: c.name || c.notify || c.verifiedName || '' }); };
+  sock.ev.on('contacts.upsert', saveContacts);
+  sock.ev.on('contacts.update', saveContacts);
+  sock.ev.on('messaging-history.set', ({ contacts: cs }) => saveContacts(cs));
   sock.ev.on('connection.update', ({ connection, lastDisconnect, qr }) => {
     if (qr) {
       console.log('\nEscaneie o QR code com o WhatsApp do numero do bot (Aparelhos conectados):\n');
@@ -149,7 +154,9 @@ async function start() {
 startApi({
   port: config.apiPort,
   token: config.apiToken === 'invente_uma_senha_longa_aqui' ? '' : config.apiToken,
-  getStatus: () => ({ connected, owner: config.ownerName }),
+  getContacts: () => [...contacts.values()],
+    getGroup: async (jid) => { const m = await sockRef.groupMetadata(jid); return { subject: m.subject, participants: m.participants.map(p => ({ jid: p.id, admin: p.admin || null })) }; },
+    getStatus: () => ({ connected, owner: config.ownerName }),
   getAutoReply: () => autoReply,
   setAutoReply: (v) => { autoReply = v; console.log('Modo automatico:', v); },
   sendReply: async (jid, text) => {

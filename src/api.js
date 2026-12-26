@@ -4,7 +4,7 @@
 const http = require('http');
 const store = require('./store');
 
-function startApi({ port, token, getStatus, sendReply, sendMedia, getAutoReply, setAutoReply }) {
+function startApi({ port, token, getStatus, sendReply, sendMedia, getAutoReply, setAutoReply, getContacts, getGroup }) {
   if (!token) console.log('⚠️  API sem token (modo teste). Para uso real, defina API_TOKEN no .env.');
   const server = http.createServer(async (req, res) => {
     res.setHeader('Access-Control-Allow-Origin', '*');
@@ -35,6 +35,12 @@ function startApi({ port, token, getStatus, sendReply, sendMedia, getAutoReply, 
       }
       if (req.method === 'GET' && url.pathname === '/api/metrics') {
         return send(200, { ok: true, ...store.metrics() });
+      }
+      if (req.method === 'GET' && url.pathname === '/api/contacts') {
+        return send(200, { ok: true, contacts: getContacts ? getContacts() : [] });
+      }
+      if (req.method === 'GET' && url.pathname === '/api/group') {
+        return send(200, { ok: true, group: await getGroup(url.searchParams.get('jid')) });
       }
       if (req.method === 'GET' && url.pathname === '/api/conversations') {
         return send(200, { ok: true, conversations: store.conversations() });
