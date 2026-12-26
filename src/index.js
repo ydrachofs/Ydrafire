@@ -1,0 +1,162 @@
+'use strict';
+const path = require('path');
+const pino = require('pino');
+const qrcode = require('qrcode-terminal');
+const {
+  default: makeWASocket,
+  useMultiFileAuthState,
+  DisconnectReason,
+  fetchLatestBaileysVersion,
+} = require('@whiskeysockets/baileys');
+const config = require('./config');
+const ai = require('./ai');
+const store = require('./store');
+const { startApi } = require('./api');
+
+let connected = false;
+let autoReply = config.autoReply;
+let sockRef = null;
+
+// Historico curto por conversa (memoria, some ao reiniciar).
+const histories = new Map();
+const MAX_HISTORY = 12;
+// Anti-spam: no maximo 1 resposta a cada 3s por pessoa.
+const lastReply = new Map();
+
+function textOf(msg) {
+  const m = msg.message || {};
+  return (
+    m.conversation ||
+    m.extendedTextMessage?.text ||
+    m.imageMessage?.caption ||
+    m.videoMessage?.caption ||
+    ''
+  ).trim();
+}
+
+function helpText() {
+  const p = config.prefix;
+  return [
+    `Oi! Eu sou a Muse, assistente do ${config.ownerName} 🤖`,
+    'Pode conversar comigo normalmente que eu respondo.',
+    '',
+    `${p}ajuda — mostra isto`,
+    `${p}comparar <pergunta> — comparo minha resposta com a de outra IA`,
+    `${p}limpar — apaga o historico desta conversa`,
+  ].join('\n');
+}
+
+async function send(sock, jid, text) {
+  await sock.sendMessage(jid, { text });
+  store.add({ jid, name: 'Muse', isGroup: jid.endsWith('@g.us'), direction: 'out', text });
+}
+
+async function handle(sock, msg) {
+  const jid = msg.key.remoteJid;
+  if (!jid || jid === 'status@broadcast') return;
+  if (msg.key.fromMe) return; // nunca responder a si mesmo (anti-loop)
+  const isGroup = jid.endsWith('@g.us');
+
+  const text = textOf(msg);
+  if (!text) return;
+  store.add({ jid, name: msg.pushName || jid.split('@')[0], isGroup, direction: 'in', text });
+  if (!autoReply) return; // modo manual: so registra, resposta vem pelo painel
+  if (isGroup && !config.respondGroups) return; // grupo: registra, nao responde sozinha
+
+  const now = Date.now();
+  if (now - (lastReply.get(jid) || 0) < 3000) return;
+  lastReply.set(jid, now);
+
+  const p = config.prefix;
+  try {
+    await sock.sendPresenceUpdate('composing', jid);
+
+    if (text === `${p}ajuda` || text === `${p}menu`) {
+      await send(sock, jid, helpText());
+      return;
+    }
+    if (text === `${p}limpar`) {
+      histories.delete(jid);
+      await send(sock, jid, 'Historico limpo ✅');
+      return;
+    }
+    if (text.startsWith(`${p}comparar`)) {
+      const q = text.slice(`${p}comparar`.length).trim();
+      if (!q) {
+        await send(sock, jid, `Uso: ${p}comparar sua pergunta aqui`);
+        return;
+      }
+      const out = await ai.compare([{ role: 'user', content: q }]);
+      await send(sock, jid, out);
+      return;
+    }
+
+    const history = histories.get(jid) || [];
+    history.push({ role: 'user', content: text });
+    const reply = await ai.chat(history.slice(-MAX_HISTORY));
+    history.push({ role: 'assistant', content: reply });
+    histories.set(jid, history.slice(-MAX_HISTORY));
+    await send(sock, jid, reply);
+  } catch (err) {
+    console.error('Erro ao responder', jid, err.message);
+    await sock
+      .sendMessage(jid, { text: 'Ops, tive um probleminha aqui 😅 Tenta de novo em instantes.' })
+      .catch(() => {});
+  } finally {
+    await sock.sendPresenceUpdate('paused', jid).catch(() => {});
+  }
+}
+
+async function start() {
+  const { state, saveCreds } = await useMultiFileAuthState(path.join(__dirname, '..', 'auth'));
+  const { version } = await fetchLatestBaileysVersion().catch(() => ({ version: undefined }));
+  const sock = makeWASocket({
+    version,
+    auth: state,
+    logger: pino({ level: 'silent' }),
+    browser: ['Muse Bot', 'Chrome', '1.0'],
+  });
+
+  sockRef = sock;
+  sock.ev.on('creds.update', saveCreds);
+  sock.ev.on('connection.update', ({ connection, lastDisconnect, qr }) => {
+    if (qr) {
+      console.log('\nEscaneie o QR code com o WhatsApp do numero do bot (Aparelhos conectados):\n');
+      qrcode.generate(qr, { small: true });
+    }
+    if (connection === 'open') { connected = true; console.log('✅ Muse bot conectado ao WhatsApp!'); }
+    if (connection === 'close') { connected = false;
+      const code = lastDisconnect?.error?.output?.statusCode;
+      if (code === DisconnectReason.loggedOut) {
+        console.log('Sessao deslogada. Apague a pasta auth/ e escaneie o QR de novo.');
+      } else {
+        console.log('Conexao caiu, reconectando em 5s...');
+        setTimeout(start, 5000);
+      }
+    }
+  });
+  sock.ev.on('messages.upsert', async ({ messages, type }) => {
+    if (type !== 'notify') return;
+    for (const msg of messages) await handle(sock, msg);
+  });
+}
+
+startApi({
+  port: config.apiPort,
+  token: config.apiToken === 'invente_uma_senha_longa_aqui' ? '' : config.apiToken,
+  getStatus: () => ({ connected, owner: config.ownerName }),
+  getAutoReply: () => autoReply,
+  setAutoReply: (v) => { autoReply = v; console.log('Modo automatico:', v); },
+  sendReply: async (jid, text) => {
+    if (!sockRef || !connected) throw new Error('WhatsApp nao conectado');
+    await send(sockRef, jid, text);
+  },
+});
+
+if (!config.aiApiKey || config.aiApiKey === 'cole_sua_chave_aqui') {
+  console.log('⚠️  Configure AI_API_KEY no arquivo .env (copie de .env.example). Chave gratis: https://console.groq.com/keys');
+}
+start().catch((e) => {
+  console.error('Falha ao iniciar:', e);
+  process.exit(1);
+});

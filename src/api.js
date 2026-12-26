@@ -1,0 +1,56 @@
+'use strict';
+// API HTTP do bot: o painel (Base44 ou local) le as mensagens e manda respostas.
+// Protegida por token (API_TOKEN no .env). Sem token configurado, a API nao sobe.
+const http = require('http');
+const store = require('./store');
+
+function startApi({ port, token, getStatus, sendReply, getAutoReply, setAutoReply }) {
+  if (!token) {
+    console.log('⚠️  API_TOKEN nao configurado: painel/API desativados.');
+    return null;
+  }
+  const server = http.createServer(async (req, res) => {
+    res.setHeader('Access-Control-Allow-Origin', '*');
+    res.setHeader('Access-Control-Allow-Headers', 'Content-Type, Authorization');
+    res.setHeader('Access-Control-Allow-Methods', 'GET, POST, OPTIONS');
+    if (req.method === 'OPTIONS') return res.writeHead(204).end();
+    const send = (code, obj) => {
+      res.writeHead(code, { 'Content-Type': 'application/json; charset=utf-8' });
+      res.end(JSON.stringify(obj));
+    };
+    if ((req.headers.authorization || '') !== `Bearer ${token}`) {
+      return send(401, { ok: false, error: 'token invalido' });
+    }
+    const url = new URL(req.url, 'http://localhost');
+    try {
+      if (req.method === 'GET' && url.pathname === '/api/status') {
+        return send(200, { ok: true, ...getStatus(), autoReply: getAutoReply() });
+      }
+      if (req.method === 'GET' && url.pathname === '/api/messages') {
+        const since = Number(url.searchParams.get('since') || 0);
+        return send(200, { ok: true, messages: store.list(since) });
+      }
+      if (req.method === 'GET' && url.pathname === '/api/conversations') {
+        return send(200, { ok: true, conversations: store.conversations() });
+      }
+      if (req.method === 'POST' && (url.pathname === '/api/reply' || url.pathname === '/api/mode')) {
+        let body = '';
+        for await (const chunk of req) body += chunk;
+        const data = JSON.parse(body || '{}');
+        if (url.pathname === '/api/mode') {
+          setAutoReply(Boolean(data.autoReply));
+          return send(200, { ok: true, autoReply: getAutoReply() });
+        }
+        if (!data.jid || !data.text) return send(400, { ok: false, error: 'jid e text obrigatorios' });
+        await sendReply(data.jid, String(data.text));
+        return send(200, { ok: true });
+      }
+      return send(404, { ok: false, error: 'rota nao encontrada' });
+    } catch (err) {
+      return send(500, { ok: false, error: err.message });
+    }
+  });
+  server.listen(port, '0.0.0.0', () => console.log(`🖥️  API do painel em http://127.0.0.1:${port}`));
+  return server;
+}
+module.exports = { startApi };
