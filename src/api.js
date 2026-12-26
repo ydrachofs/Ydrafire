@@ -5,10 +5,7 @@ const http = require('http');
 const store = require('./store');
 
 function startApi({ port, token, getStatus, sendReply, getAutoReply, setAutoReply }) {
-  if (!token) {
-    console.log('⚠️  API_TOKEN nao configurado: painel/API desativados.');
-    return null;
-  }
+  if (!token) console.log('⚠️  API sem token (modo teste). Para uso real, defina API_TOKEN no .env.');
   const server = http.createServer(async (req, res) => {
     res.setHeader('Access-Control-Allow-Origin', '*');
     res.setHeader('Access-Control-Allow-Headers', 'Content-Type, Authorization');
@@ -18,7 +15,7 @@ function startApi({ port, token, getStatus, sendReply, getAutoReply, setAutoRepl
       res.writeHead(code, { 'Content-Type': 'application/json; charset=utf-8' });
       res.end(JSON.stringify(obj));
     };
-    if ((req.headers.authorization || '') !== `Bearer ${token}`) {
+    if (token && (req.headers.authorization || '') !== `Bearer ${token}`) {
       return send(401, { ok: false, error: 'token invalido' });
     }
     const url = new URL(req.url, 'http://localhost');

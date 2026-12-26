@@ -24,9 +24,7 @@ com conversa natural e comando para comparar a resposta com outra IA.
 pkg install -y git nodejs-lts
 git clone https://github.com/ydrachofs/Ydrafire.git
 cd Ydrafire
-cp .env.example .env
-nano .env   # cole sua AI_API_KEY (grátis em https://console.groq.com/keys)
-bash setup-termux.sh
+bash setup-termux.sh   # zero configuracao: IA gratis sem chave, API sem token (teste)
 ```
 Depois escaneie o QR code com o WhatsApp do número secundário
 (Configurações → Aparelhos conectados → Conectar aparelho).

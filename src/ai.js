@@ -2,9 +2,27 @@
 const config = require('./config');
 const { systemPrompt } = require('./persona');
 
+const LOCAL = [
+  'Oi! Sou a Muse, assistente do Ikaro 🤖 Ele nao pode responder agora, mas pode falar comigo.',
+  'Entendi! Vou passar pro Ikaro assim que ele voltar. Quer deixar um recado?',
+  'Boa! Me conta mais que eu anoto aqui pra ele.',
+];
+let localIdx = 0;
+
+async function chatFree(messages) {
+  // IA gratuita sem chave (Pollinations). Limite diario por rede; se falhar, resposta local.
+  const last = [...messages].reverse().find((m) => m.role === 'user');
+  const prompt = `${systemPrompt()}\n\nMensagem da pessoa: ${last ? last.content : 'oi'}\nResponda curto e natural:`;
+  const res = await fetch(`https://text.pollinations.ai/${encodeURIComponent(prompt)}?model=openai&referrer=muse-whatsapp-bot`);
+  const text = (await res.text()).trim();
+  if (!res.ok || !text || text.startsWith('Free limit') || text.startsWith('{')) throw new Error('IA gratis indisponivel');
+  return text;
+}
+
 async function chat(messages, model) {
   if (!config.aiApiKey || config.aiApiKey === 'cole_sua_chave_aqui') {
-    throw new Error('AI_API_KEY nao configurada no .env');
+    try { return await chatFree(messages); }
+    catch { return LOCAL[localIdx++ % LOCAL.length]; }
   }
   const ctrl = new AbortController();
   const timer = setTimeout(() => ctrl.abort(), 45000);

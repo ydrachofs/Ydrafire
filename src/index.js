@@ -153,9 +153,6 @@ startApi({
   },
 });
 
-if (!config.aiApiKey || config.aiApiKey === 'cole_sua_chave_aqui') {
-  console.log('⚠️  Configure AI_API_KEY no arquivo .env (copie de .env.example). Chave gratis: https://console.groq.com/keys');
-}
 start().catch((e) => {
   console.error('Falha ao iniciar:', e);
   process.exit(1);
