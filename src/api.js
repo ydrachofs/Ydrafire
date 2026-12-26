@@ -27,6 +27,15 @@ function startApi({ port, token, getStatus, sendReply, sendMedia, getAutoReply, 
         const since = Number(url.searchParams.get('since') || 0);
         return send(200, { ok: true, messages: store.list(since) });
       }
+      if (req.method === 'GET' && url.pathname === '/api/pending') {
+        const since = Number(url.searchParams.get('since') || 0);
+        const wait = Math.min(Number(url.searchParams.get('wait') || 0), 55) * 1000;
+        const msgs = wait > 0 ? await store.waitFor(since, wait) : store.list(since);
+        return send(200, { ok: true, messages: msgs });
+      }
+      if (req.method === 'GET' && url.pathname === '/api/metrics') {
+        return send(200, { ok: true, ...store.metrics() });
+      }
       if (req.method === 'GET' && url.pathname === '/api/conversations') {
         return send(200, { ok: true, conversations: store.conversations() });
       }
