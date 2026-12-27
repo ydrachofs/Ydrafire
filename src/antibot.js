@@ -14,7 +14,8 @@ module.exports = {
     save(); return state[jid]; },
   score: (sender, text, msg) => {
     let pts = 0;
-    if (msg && msg.message && JSON.stringify(msg.message).includes('botInfo')) pts += 5;
+    if (msg && msg.key && String(msg.key.id||'').startsWith('BAE5')) pts += 2;
+    if (msg && msg.message && /buttonsMessage|listMessage|templateMessage/.test(JSON.stringify(msg.message))) pts += 2;
     const now = Date.now(); const h = (history.get(sender) || []).filter(t => now - t.time < 10000);
     h.push({ time: now, text }); history.set(sender, h);
     if (h.length >= 5) pts += 3;
