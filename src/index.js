@@ -68,7 +68,7 @@ async function handle(sock, msg) {
   // comandos locais instantaneos (sem esperar a Muse)
   if (text === `${config.prefix}ping`) { await send(sock, jid, 'pong 🏓'); return; }
   if (text === `${config.prefix}status`) { await send(sock, jid, `Muse online ✅ mensagens registradas: ${store.metrics().total}`); return; }
-  if (!autoReply) return; // modo manual: so registra, resposta vem pelo painel
+  if (!autoReply) { sock.sendPresenceUpdate('composing', jid).catch(() => {}); setTimeout(() => sock.sendPresenceUpdate('paused', jid).catch(() => {}), 25000); return; } // modo manual: digitando ate a Muse responder
   if (isGroup && !config.respondGroups) return; // grupo: registra, nao responde sozinha
 
   const now = Date.now();
