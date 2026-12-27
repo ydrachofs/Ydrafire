@@ -91,7 +91,7 @@ async function handle(sock, msg) {
 
   const text = textOf(msg);
   if (!text) return;
-  const hasPrefix = /^[!\/]/.test(text);
+  const hasPrefix = /^\//.test(text); // so / e nosso, ! e de outro bot
   const added = store.add({ jid, msgId: msg.key.id, name: msg.pushName || jid.split('@')[0], isGroup, direction: 'in', text, handled: hasPrefix }); // prefixo = bot responde, Muse nao acorda
   if (!added) return; // duplicada
   recentMsgs.set(added.id, msg); if (recentMsgs.size > 200) recentMsgs.delete(recentMsgs.keys().next().value);
