@@ -11,6 +11,7 @@ import {
   buildCategorySections,
   buildCommandSections,
 } from "../System/InteractiveMenu.js";
+import { makeBaseZip } from "../System/BaseZip.js";
 // Velocidade do /menu: lista de comandos e video em cache na memoria.
 // Antes: reimportava todos os plugins e baixava o video da URL a cada /menu.
 let menuCache = null; // { formattedCommands, totalCmds, at }
@@ -61,12 +62,13 @@ let mergedCommands = [
   "sys",
   "restart",
   "reboot",
+  "base",
 ];
 
 export default {
   name: "systemcommands",
   alias: [...mergedCommands],
-  uniquecommands: ["script", "support", "help", "alive", "restart"],
+  uniquecommands: ["script", "support", "help", "alive", "restart", "base"],
   description: "All system commands",
   start: async (
     Atlas,
@@ -500,6 +502,29 @@ export default {
         console.log(
           `[ ATLAS ] /${inputCMD} concluido em ${Date.now() - menuT0}ms`,
         );
+        break;
+      }
+
+      case "base": {
+        // So dono: zip do codigo (sem .env/sessao/dados) no WhatsApp.
+        if (!isCreator) {
+          await doReact("❌");
+          return Atlas.sendMessage(m.from, { text: "So o *dono* pode usar /base." }, { quoted: m });
+        }
+        await doReact("📦");
+        try {
+          const { zip, files } = makeBaseZip(process.cwd());
+          const stamp = new Date().toISOString().slice(0, 10);
+          await Atlas.sendMessage(m.from, {
+            document: zip,
+            mimetype: "application/zip",
+            fileName: `atlas-base-${stamp}.zip`,
+            caption: `📦 *Base do bot* — ${files.length} arquivos, ${(zip.length / 1024 / 1024).toFixed(2)} MB\nSem .env, sessao, dados nem node_modules.`,
+          }, { quoted: m });
+        } catch (e) {
+          await doReact("❌");
+          await Atlas.sendMessage(m.from, { text: `Erro ao gerar a base: ${e.message}` }, { quoted: m });
+        }
         break;
       }
 
