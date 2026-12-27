@@ -159,21 +159,25 @@ startApi({
     getStatus: () => ({ connected, owner: config.ownerName }),
   getAutoReply: () => autoReply,
   setAutoReply: (v) => { autoReply = v; console.log('Modo automatico:', v); },
-  sendReply: async (jid, text) => {
+  sendReply: async (jid, text, mentions) => {
     if (!sockRef || !connected) throw new Error('WhatsApp nao conectado');
-    await send(sockRef, jid, text);
+    if (mentions && mentions.length) {
+      await sockRef.sendMessage(jid, { text, mentions });
+      store.add({ jid, name: 'Muse', isGroup: jid.endsWith('@g.us'), direction: 'out', text });
+    } else await send(sockRef, jid, text);
   },
-  sendMedia: async (jid, { url, type, caption, fileName }) => {
+  sendMedia: async (jid, { url, data, type, caption, fileName, mimetype }) => {
     if (!sockRef || !connected) throw new Error('WhatsApp nao conectado');
-    const media = { url };
+    const media = data ? Buffer.from(data, 'base64') : { url };
+    if (data && media.length > 16 * 1024 * 1024) throw new Error('arquivo maior que 16MB');
     let content;
     if (type === 'image') content = { image: media, caption };
     else if (type === 'video') content = { video: media, caption };
-    else if (type === 'audio') content = { audio: media, mimetype: 'audio/mp4', ptt: true };
+    else if (type === 'audio') content = { audio: media, mimetype: mimetype || 'audio/ogg; codecs=opus', ptt: true };
     else if (type === 'sticker') content = { sticker: media };
     else content = { document: media, fileName: fileName || 'arquivo', caption };
     await sockRef.sendMessage(jid, content);
-    store.add({ jid, name: 'Muse', isGroup: jid.endsWith('@g.us'), direction: 'out', text: `[${type || 'document'}] ${caption || url}` });
+    store.add({ jid, name: 'Muse', isGroup: jid.endsWith('@g.us'), direction: 'out', text: `[${type || 'document'}] ${caption || fileName || url || 'arquivo'}` });
   },
 });
 

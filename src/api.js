@@ -45,21 +45,29 @@ function startApi({ port, token, getStatus, sendReply, sendMedia, getAutoReply, 
       if (req.method === 'GET' && url.pathname === '/api/conversations') {
         return send(200, { ok: true, conversations: store.conversations() });
       }
+      if (req.method === 'POST' && url.pathname === '/api/upload-media') {
+        const chunks = []; let total = 0;
+        for await (const chunk of req) { total += chunk.length; if (total > 20 * 1024 * 1024) return send(413, { ok: false, error: 'arquivo maior que 20MB' }); chunks.push(chunk); }
+        const jid = url.searchParams.get('jid');
+        if (!jid || !total) return send(400, { ok: false, error: 'jid e arquivo obrigatorios' });
+        await sendMedia(jid, { data: Buffer.concat(chunks).toString('base64'), type: url.searchParams.get('type') || 'document', caption: url.searchParams.get('caption') || undefined, fileName: url.searchParams.get('fileName') || undefined, mimetype: url.searchParams.get('mimetype') || undefined });
+        return send(200, { ok: true });
+      }
       if (req.method === 'POST' && ['/api/reply','/api/mode','/api/send-media'].includes(url.pathname)) {
         let body = '';
-        for await (const chunk of req) body += chunk;
+        for await (const chunk of req) { body += chunk; if (body.length > 24 * 1024 * 1024) return send(413, { ok: false, error: 'corpo muito grande' }); }
         const data = JSON.parse(body || '{}');
         if (url.pathname === '/api/mode') {
           setAutoReply(Boolean(data.autoReply));
           return send(200, { ok: true, autoReply: getAutoReply() });
         }
         if (url.pathname === '/api/send-media') {
-          if (!data.jid || !data.url) return send(400, { ok: false, error: 'jid e url obrigatorios' });
+          if (!data.jid || (!data.url && !data.data)) return send(400, { ok: false, error: 'jid e url ou data obrigatorios' });
           await sendMedia(data.jid, data);
           return send(200, { ok: true });
         }
         if (!data.jid || !data.text) return send(400, { ok: false, error: 'jid e text obrigatorios' });
-        await sendReply(data.jid, String(data.text));
+        await sendReply(data.jid, String(data.text), data.mentions);
         return send(200, { ok: true });
       }
       return send(404, { ok: false, error: 'rota nao encontrada' });
