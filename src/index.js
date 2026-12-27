@@ -97,7 +97,7 @@ async function handle(sock, msg) {
   relay.publish(added);
   // comandos salvos no bot (aba Comandos): resposta instantanea, sem acordar a Muse
   // antilink: se o comando antlink existe e a mensagem de grupo tem link, apaga e avisa
-  if (isGroup && commands.has('antlink') && /https?:\/\/|chat\.whatsapp\.com|\.com\b|\.net\b/i.test(text) && !/^[!\/]/.test(text)) {
+  if (isGroup && (commands.has('antilink') || commands.has('antlink')) && /https?:\/\/|chat\.whatsapp\.com|\.com\b|\.net\b/i.test(text) && !/^[!\/]/.test(text)) {
     try { await sock.sendMessage(jid, { delete: msg.key }); } catch (e) {}
     await send(sock, jid, '🚫 link apagado! antilink ativado neste grupo.');
     return;
