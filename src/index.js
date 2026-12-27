@@ -7,6 +7,7 @@ const {
   useMultiFileAuthState,
   DisconnectReason,
   fetchLatestBaileysVersion,
+  downloadMediaMessage,
 } = require('@whiskeysockets/baileys');
 const config = require('./config');
 process.on('unhandledRejection', (e) => console.log('⚠️ erro ignorado:', e && e.message));
@@ -19,6 +20,7 @@ let connected = false;
 let autoReply = config.autoReply;
 let sockRef = null;
 const contacts = new Map();
+const recentMsgs = new Map(); // id da fila -> msg original (reagir/citar/baixar audio)
 
 // Historico curto por conversa (memoria, some ao reiniciar).
 const histories = new Map();
@@ -33,6 +35,10 @@ function textOf(msg) {
     m.extendedTextMessage?.text ||
     m.imageMessage?.caption ||
     m.videoMessage?.caption ||
+    (m.audioMessage ? '[audio]' : '') ||
+    (m.imageMessage ? '[foto]' : '') ||
+    (m.videoMessage ? '[video]' : '') ||
+    (m.stickerMessage ? '[figurinha]' : '') ||
     ''
   ).trim();
 }
@@ -64,6 +70,7 @@ async function handle(sock, msg) {
   if (!text) return;
   const added = store.add({ jid, msgId: msg.key.id, name: msg.pushName || jid.split('@')[0], isGroup, direction: 'in', text });
   if (!added) return; // duplicada
+  recentMsgs.set(added.id, msg); if (recentMsgs.size > 200) recentMsgs.delete(recentMsgs.keys().next().value);
   relay.publish(added);
   // comandos locais instantaneos (sem esperar a Muse)
   if (text === `${config.prefix}ping`) { await send(sock, jid, 'pong 🏓'); return; }
@@ -161,13 +168,16 @@ startApi({
     getStatus: () => ({ connected, owner: config.ownerName }),
   getAutoReply: () => autoReply,
   setAutoReply: (v) => { autoReply = v; console.log('Modo automatico:', v); },
-  sendReply: async (jid, text, mentions) => {
+  sendReply: async (jid, text, mentions, quotedId) => {
     if (!sockRef || !connected) throw new Error('WhatsApp nao conectado');
-    if (mentions && mentions.length) {
-      await sockRef.sendMessage(jid, { text, mentions });
-      store.add({ jid, name: 'Muse', isGroup: jid.endsWith('@g.us'), direction: 'out', text });
-    } else await send(sockRef, jid, text);
+    const quoted = quotedId ? recentMsgs.get(Number(quotedId)) : undefined;
+    await sockRef.sendMessage(jid, { text, mentions: mentions && mentions.length ? mentions : undefined }, quoted ? { quoted } : undefined);
+    store.add({ jid, name: 'Muse', isGroup: jid.endsWith('@g.us'), direction: 'out', text });
   },
+  react: async (id, emoji) => { const m = recentMsgs.get(Number(id)); if (!m) throw new Error('mensagem nao encontrada'); await sockRef.sendMessage(m.key.remoteJid, { react: { text: emoji, key: m.key } }); },
+  poll: async (jid, name, values) => { await sockRef.sendMessage(jid, { poll: { name, values, selectableCount: 1 } }); store.add({ jid, name: 'Muse', isGroup: jid.endsWith('@g.us'), direction: 'out', text: `[enquete] ${name}` }); },
+  location: async (jid, lat, lng, name) => { await sockRef.sendMessage(jid, { location: { degreesLatitude: lat, degreesLongitude: lng, name } }); },
+  download: async (id) => { const m = recentMsgs.get(Number(id)); if (!m) throw new Error('mensagem nao encontrada'); return downloadMediaMessage(m, 'buffer', {}, { reuploadRequest: sockRef.updateMediaMessage }); },
   sendMedia: async (jid, { url, data, type, caption, fileName, mimetype }) => {
     if (!sockRef || !connected) throw new Error('WhatsApp nao conectado');
     const media = data ? Buffer.from(data, 'base64') : { url };
