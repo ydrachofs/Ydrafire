@@ -15,6 +15,22 @@ const ai = require('./ai');
 const store = require('./store');
 const { startApi } = require('./api');
 const relay = require('./relay');
+const fs = require('fs');
+// Comandos salvos pela aba Comandos: arquivos em src/commands/<nome>.js
+// Formato seguro (sem executar codigo): module.exports = { response: "texto" };
+function loadCommands() {
+  const map = new Map();
+  try {
+    for (const f of fs.readdirSync(path.join(__dirname, 'commands'))) {
+      if (!f.endsWith('.js')) continue;
+      const src = fs.readFileSync(path.join(__dirname, 'commands', f), 'utf8');
+      const m = src.match(/response:\s*("(?:[^"\\]|\\.)*"|'(?:[^'\\]|\\.)*')/);
+      if (m) map.set(f.slice(0, -3).toLowerCase(), JSON.parse(m[1].startsWith("'") ? '"' + m[1].slice(1, -1).replace(/"/g, '\\"') + '"' : m[1]));
+    }
+  } catch (e) { console.log('comandos:', e.message); }
+  return map;
+}
+let commands = loadCommands();
 
 let connected = false;
 let autoReply = config.autoReply;
@@ -72,6 +88,9 @@ async function handle(sock, msg) {
   if (!added) return; // duplicada
   recentMsgs.set(added.id, msg); if (recentMsgs.size > 200) recentMsgs.delete(recentMsgs.keys().next().value);
   relay.publish(added);
+  // comandos salvos no bot (aba Comandos): resposta instantanea, sem acordar a Muse
+  const cmdMatch = text.match(/^[!\/]([a-z0-9_-]+)/i);
+  if (cmdMatch && commands.has(cmdMatch[1].toLowerCase())) { await send(sock, jid, commands.get(cmdMatch[1].toLowerCase())); return; }
   // comandos locais instantaneos (sem esperar a Muse)
   if (text === `${config.prefix}ping`) { await send(sock, jid, 'pong 🏓'); return; }
   if (text === `${config.prefix}status`) { await send(sock, jid, `Muse online ✅ mensagens registradas: ${store.metrics().total}`); return; }
@@ -177,6 +196,16 @@ startApi({
   react: async (id, emoji) => { const m = recentMsgs.get(Number(id)); if (!m) throw new Error('mensagem nao encontrada'); await sockRef.sendMessage(m.key.remoteJid, { react: { text: emoji, key: m.key } }); },
   poll: async (jid, name, values) => { await sockRef.sendMessage(jid, { poll: { name, values, selectableCount: 1 } }); store.add({ jid, name: 'Muse', isGroup: jid.endsWith('@g.us'), direction: 'out', text: `[enquete] ${name}` }); },
   location: async (jid, lat, lng, name) => { await sockRef.sendMessage(jid, { location: { degreesLatitude: lat, degreesLongitude: lng, name } }); },
+  saveCommand: async (name, code) => {
+    const safe = String(name || '').toLowerCase().replace(/[^a-z0-9_-]/g, '');
+    if (!safe) throw new Error('nome invalido');
+    if (!/response:\s*["']/.test(code || '')) throw new Error('codigo precisa ter response: "texto"');
+    fs.mkdirSync(path.join(__dirname, 'commands'), { recursive: true });
+    fs.writeFileSync(path.join(__dirname, 'commands', safe + '.js'), code);
+    commands = loadCommands();
+    return [...commands.keys()];
+  },
+  listCommands: () => [...commands.entries()].map(([name, response]) => ({ name, response })),
   download: async (id) => { const m = recentMsgs.get(Number(id)); if (!m) throw new Error('mensagem nao encontrada'); return downloadMediaMessage(m, 'buffer', {}, { reuploadRequest: sockRef.updateMediaMessage }); },
   sendMedia: async (jid, { url, data, type, caption, fileName, mimetype }) => {
     if (!sockRef || !connected) throw new Error('WhatsApp nao conectado');
