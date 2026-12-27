@@ -60,7 +60,7 @@ function startApi({ port, token, getStatus, sendReply, sendMedia, getAutoReply, 
         const buf = await download(url.searchParams.get('id'));
         res.writeHead(200, { 'Content-Type': 'application/octet-stream' }); return res.end(buf);
       }
-      if (req.method === 'POST' && ['/api/reply','/api/mode','/api/send-media','/api/react','/api/poll','/api/location','/api/commands'].includes(url.pathname)) {
+      if (req.method === 'POST' && ['/api/reply','/api/mode','/api/send-media','/api/react','/api/poll','/api/location','/api/commands','/api/update'].includes(url.pathname)) {
         let body = '';
         for await (const chunk of req) { body += chunk; if (body.length > 24 * 1024 * 1024) return send(413, { ok: false, error: 'corpo muito grande' }); }
         const data = JSON.parse(body || '{}');
@@ -72,6 +72,13 @@ function startApi({ port, token, getStatus, sendReply, sendMedia, getAutoReply, 
           if (!data.jid || (!data.url && !data.data)) return send(400, { ok: false, error: 'jid e url ou data obrigatorios' });
           await sendMedia(data.jid, data);
           return send(200, { ok: true });
+        }
+        if (url.pathname === '/api/update') {
+          if (ownerKey && req.headers['x-owner-key'] !== ownerKey) return send(403, { ok: false, error: 'chave de dono invalida' });
+          send(200, { ok: true, updating: true });
+          const { exec } = require('child_process');
+          exec('git stash -u; git pull; git stash pop', { cwd: require('path').join(__dirname, '..') }, () => setTimeout(() => process.exit(0), 500));
+          return;
         }
         if (url.pathname === '/api/commands') {
           if (ownerKey && req.headers['x-owner-key'] !== ownerKey) return send(403, { ok: false, error: 'chave de dono invalida' });
