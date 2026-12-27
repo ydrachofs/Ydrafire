@@ -13,6 +13,7 @@ process.on('unhandledRejection', (e) => console.log('⚠️ erro ignorado:', e &
 const ai = require('./ai');
 const store = require('./store');
 const { startApi } = require('./api');
+const relay = require('./relay');
 
 let connected = false;
 let autoReply = config.autoReply;
@@ -63,6 +64,7 @@ async function handle(sock, msg) {
   if (!text) return;
   const added = store.add({ jid, msgId: msg.key.id, name: msg.pushName || jid.split('@')[0], isGroup, direction: 'in', text });
   if (!added) return; // duplicada
+  relay.publish(added);
   // comandos locais instantaneos (sem esperar a Muse)
   if (text === `${config.prefix}ping`) { await send(sock, jid, 'pong 🏓'); return; }
   if (text === `${config.prefix}status`) { await send(sock, jid, `Muse online ✅ mensagens registradas: ${store.metrics().total}`); return; }
@@ -180,6 +182,24 @@ startApi({
     store.add({ jid, name: 'Muse', isGroup: jid.endsWith('@g.us'), direction: 'out', text: `[${type || 'document'}] ${caption || fileName || url || 'arquivo'}` });
   },
 });
+
+relay.startRelay({ onCommand: async (cmd) => {
+  if (!sockRef || !connected) throw new Error('WhatsApp nao conectado');
+  if (cmd.action === 'reply') {
+    if (cmd.mentions && cmd.mentions.length) { await sockRef.sendMessage(cmd.jid, { text: cmd.text, mentions: cmd.mentions }); store.add({ jid: cmd.jid, name: 'Muse', isGroup: cmd.jid.endsWith('@g.us'), direction: 'out', text: cmd.text }); }
+    else await send(sockRef, cmd.jid, cmd.text);
+  } else if (cmd.action === 'media') {
+    const media = cmd.data ? Buffer.from(cmd.data, 'base64') : { url: cmd.url };
+    let content;
+    if (cmd.type === 'image') content = { image: media, caption: cmd.caption };
+    else if (cmd.type === 'video') content = { video: media, caption: cmd.caption };
+    else if (cmd.type === 'audio') content = { audio: media, mimetype: cmd.mimetype || 'audio/ogg; codecs=opus', ptt: true };
+    else if (cmd.type === 'sticker') content = { sticker: media };
+    else content = { document: media, fileName: cmd.fileName || 'arquivo', caption: cmd.caption };
+    await sockRef.sendMessage(cmd.jid, content);
+    store.add({ jid: cmd.jid, name: 'Muse', isGroup: cmd.jid.endsWith('@g.us'), direction: 'out', text: `[${cmd.type || 'document'}] ${cmd.caption || 'arquivo'}` });
+  }
+} });
 
 start().catch((e) => {
   console.error('Falha ao iniciar:', e);
