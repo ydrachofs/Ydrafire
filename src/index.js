@@ -15,6 +15,7 @@ const ai = require('./ai');
 const store = require('./store');
 const { startApi } = require('./api');
 const antilink = require('./antilink').createAntilink();
+const antibot = require('./antibot');
 const fs = require('fs');
 const vm = require('vm');
 const crypto = require('crypto');
@@ -114,6 +115,16 @@ async function handle(sock, msg) {
     else if (on) await send(sock, jid, `🚫 antilink ATIVADO ${onde}: links serão apagados! Manda /antilink de novo pra desativar.`);
     else await send(sock, jid, `✅ antilink DESATIVADO ${onde}: links liberados. Manda /antilink de novo pra ativar.`);
     return;
+  }
+  if (cmdMatch && ['antibot','antbot'].includes(cmdMatch[1].toLowerCase())) {
+    const on = antibot.apply(jid, cmdMatch[2]);
+    await new Promise(r => setTimeout(r, 3000 + Math.random() * 2000));
+    await send(sock, jid, on === null ? 'uso: /antibot (alterna), /antibot on, /antibot off' : on ? '🤖🚫 antibot ATIVADO: outros bots serao detectados e apagados!' : '✅ antibot DESATIVADO');
+    return;
+  }
+  if (isGroup && antibot.isEnabled(jid) && !hasPrefix) {
+    const pts = antibot.score(msg.key.participant || jid, text, msg);
+    if (pts >= 5) { try { await sock.sendMessage(jid, { delete: msg.key }); } catch (e) {} await send(sock, jid, '🤖🚫 bot detectado e mensagem apagada!'); return; }
   }
   // antilink ligado neste grupo + mensagem com link: apaga e avisa
   if (isGroup && antilink.isEnabled(jid) && antilink.hasLink(text) && !/^[!\/]/.test(text)) {
