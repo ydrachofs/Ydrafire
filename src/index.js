@@ -290,3 +290,5 @@ startApi({
   },
 });
 
+
+start().catch((e) => console.error('Erro ao iniciar WhatsApp:', e));
