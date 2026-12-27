@@ -16,6 +16,13 @@ const store = require('./store');
 const { startApi } = require('./api');
 const relay = require('./relay');
 const fs = require('fs');
+const vm = require('vm');
+const crypto = require('crypto');
+// Chave de dono: so quem tem ela cria/altera funcoes pelo painel
+const ownerKeyFile = path.join(__dirname, '..', 'owner-key.txt');
+if (!fs.existsSync(ownerKeyFile)) fs.writeFileSync(ownerKeyFile, crypto.randomBytes(12).toString('hex'));
+const ownerKey = fs.readFileSync(ownerKeyFile, 'utf8').trim();
+console.log('🔑 CHAVE DE DONO (cole na aba Comandos do painel):', ownerKey);
 // Comandos salvos pela aba Comandos: arquivos em src/commands/<nome>.js
 // Formato seguro (sem executar codigo): module.exports = { response: "texto" };
 function loadCommands() {
@@ -24,8 +31,7 @@ function loadCommands() {
     for (const f of fs.readdirSync(path.join(__dirname, 'commands'))) {
       if (!f.endsWith('.js')) continue;
       const src = fs.readFileSync(path.join(__dirname, 'commands', f), 'utf8');
-      const m = src.match(/response:\s*("(?:[^"\\]|\\.)*"|'(?:[^'\\]|\\.)*')/);
-      if (m) map.set(f.slice(0, -3).toLowerCase(), JSON.parse(m[1].startsWith("'") ? '"' + m[1].slice(1, -1).replace(/"/g, '\\"') + '"' : m[1]));
+      map.set(f.slice(0, -3).toLowerCase(), src);
     }
   } catch (e) { console.log('comandos:', e.message); }
   return map;
@@ -89,8 +95,31 @@ async function handle(sock, msg) {
   recentMsgs.set(added.id, msg); if (recentMsgs.size > 200) recentMsgs.delete(recentMsgs.keys().next().value);
   relay.publish(added);
   // comandos salvos no bot (aba Comandos): resposta instantanea, sem acordar a Muse
-  const cmdMatch = text.match(/^[!\/]([a-z0-9_-]+)/i);
-  if (cmdMatch && commands.has(cmdMatch[1].toLowerCase())) { await send(sock, jid, commands.get(cmdMatch[1].toLowerCase())); return; }
+  // antilink: se o comando antlink existe e a mensagem de grupo tem link, apaga e avisa
+  if (isGroup && commands.has('antlink') && /https?:\/\/|chat\.whatsapp\.com|\.com\b|\.net\b/i.test(text) && !/^[!\/]/.test(text)) {
+    try { await sock.sendMessage(jid, { delete: msg.key }); } catch (e) {}
+    await send(sock, jid, '🚫 link apagado! antilink ativado neste grupo.');
+    return;
+  }
+  const cmdMatch = text.match(/^[!\/]([a-z0-9_-]+)\s*(.*)$/i);
+  if (cmdMatch && commands.has(cmdMatch[1].toLowerCase())) {
+    const code = commands.get(cmdMatch[1].toLowerCase());
+    const resp = code.match(/response:\s*("(?:[^"\\]|\\.)*")/);
+    if (resp && !code.includes('module.exports = async') && !code.includes('module.exports=async')) { await send(sock, jid, JSON.parse(resp[1])); return; }
+    try {
+      const sandbox = { module: { exports: {} }, console };
+      vm.createContext(sandbox);
+      vm.runInContext(code, sandbox, { timeout: 2000 });
+      const fn = sandbox.module.exports;
+      const ctx = { text, args: cmdMatch[2] || '', jid, name: msg.pushName || '', isGroup,
+        reply: (t) => send(sock, jid, String(t)),
+        react: (e) => sock.sendMessage(jid, { react: { text: e, key: msg.key } }),
+        deleteMsg: () => sock.sendMessage(jid, { delete: msg.key }) };
+      const out = typeof fn === 'function' ? await fn(ctx) : fn.response;
+      if (out) await send(sock, jid, String(out));
+    } catch (e) { await send(sock, jid, '⚠️ erro no comando: ' + e.message); }
+    return;
+  }
   // comandos locais instantaneos (sem esperar a Muse)
   if (text === `${config.prefix}ping`) { await send(sock, jid, 'pong 🏓'); return; }
   if (text === `${config.prefix}status`) { await send(sock, jid, `Muse online ✅ mensagens registradas: ${store.metrics().total}`); return; }
@@ -199,13 +228,14 @@ startApi({
   saveCommand: async (name, code) => {
     const safe = String(name || '').toLowerCase().replace(/[^a-z0-9_-]/g, '');
     if (!safe) throw new Error('nome invalido');
-    if (!/response:\s*["']/.test(code || '')) throw new Error('codigo precisa ter response: "texto"');
+    if (!code || code.length > 20000) throw new Error('codigo invalido');
     fs.mkdirSync(path.join(__dirname, 'commands'), { recursive: true });
     fs.writeFileSync(path.join(__dirname, 'commands', safe + '.js'), code);
     commands = loadCommands();
     return [...commands.keys()];
   },
-  listCommands: () => [...commands.entries()].map(([name, response]) => ({ name, response })),
+  listCommands: () => [...commands.entries()].map(([name, code]) => ({ name, code })),
+  ownerKey,
   download: async (id) => { const m = recentMsgs.get(Number(id)); if (!m) throw new Error('mensagem nao encontrada'); return downloadMediaMessage(m, 'buffer', {}, { reuploadRequest: sockRef.updateMediaMessage }); },
   sendMedia: async (jid, { url, data, type, caption, fileName, mimetype }) => {
     if (!sockRef || !connected) throw new Error('WhatsApp nao conectado');
