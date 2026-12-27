@@ -105,8 +105,8 @@ async function handle(sock, msg) {
       save();
       await say(g.on ? '🤖🚫 antibot ATIVADO: outros bots serão detectados e apagados!' : '✅ antibot DESATIVADO');
     } else {
-      const target = ctx?.participant;
-      if (!target) { await say('Responda uma mensagem do bot com /marcarbot.'); return true; }
+      const target = ctx?.participant || ctx?.mentionedJid?.[0];
+      if (!target) { await say('Use /marcarbot @numero ou responda uma mensagem dele.'); return true; }
       g.bots = g.bots.filter(b => b !== target);
       if (name === 'marcarbot') g.bots.push(target);
       strikes.delete(jid + target); save();
