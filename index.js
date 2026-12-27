@@ -20,6 +20,11 @@ import path from "path";
 import { fileTypeFromBuffer } from "file-type";
 import { Boom } from "@hapi/boom";
 import { serialize, WAConnection } from "./System/whatsapp.js";
+import { extractViewOnceMedia } from "./System/ViewOnce.js";
+import {
+  chooseCachedMessage,
+  rememberViewOnceBuffer,
+} from "./System/MessageCache.js";
 import { warmMenuHeader } from "./System/InteractiveMenu.js";
 import { smsg, getBuffer, getSizeMedia } from "./System/Function2.js";
 import { fileURLToPath } from "url";
@@ -218,6 +223,14 @@ const store = {
         if (!store.messages[jid]) store.messages[jid] = {};
         if (!store.messageTimes[jid]) store.messageTimes[jid] = {};
         if (!store.messageQueue[jid]) store.messageQueue[jid] = [];
+        // Nunca deixar stub (decrypt falhou) ou protocolMessage (revoke)
+        // sobrescrever a mensagem com conteudo: era isso que matava o
+        // /revive e o antidelete (cache existia, mas sem proto).
+        const chosen = chooseCachedMessage(
+          store.messages[jid][msg.key.id],
+          msg,
+        );
+        if (chosen !== msg) continue;
         store.messages[jid][msg.key.id] = msg;
         store.messageTimes[jid][msg.key.id] = cachedAt;
         store.messageQueue[jid].push({ id: msg.key.id, cachedAt });
@@ -725,6 +738,42 @@ const connectApex = async (trigger) => {
           const cutoff = Date.now() - 600_000;
           for (const [k, v] of global._seenMsgIds)
             if (v < cutoff) global._seenMsgIds.delete(k);
+        }
+        // Pre-download de view-once pra RAM: o quoted do /revive vem sem
+        // url/mediaKey e a midia pode expirar/ser apagada; com o buffer
+        // guardado na chegada, o /revive nao depende de nada disso.
+        // Desliga com REVIVE_PRECACHE=off no .env.
+        if (
+          !msg.key.fromMe &&
+          process.env.REVIVE_PRECACHE !== "off"
+        ) {
+          const vo = extractViewOnceMedia(msg.message);
+          const size = Number(vo?.media?.fileLength || 0);
+          if (vo && size <= 32 * 1024 * 1024) {
+            downloadMediaMessage(msg, "buffer", {}, {
+              logger: pino({ level: "silent" }),
+              reuploadRequest: Apex.updateMediaMessage,
+            })
+              .then((buffer) => {
+                if (
+                  rememberViewOnceBuffer(msg.key.remoteJid, msg.key.id, {
+                    buffer,
+                    mediaType: vo.mediaType,
+                    caption: vo.media.caption,
+                    mimetype: vo.media.mimetype,
+                  })
+                )
+                  console.log(
+                    `[ A.P.E.X ] view-once guardada pra /revive (${vo.mediaType}, ${buffer.length} bytes)`,
+                  );
+              })
+              .catch((e) =>
+                console.log(
+                  "[ A.P.E.X ] pre-download view-once falhou:",
+                  e?.message || e,
+                ),
+              );
+          }
         }
         const m = serialize(Apex, msg);
         if (!m?.message) continue;

@@ -51,6 +51,9 @@ export async function downloadViewOnce({ cachedMsg, quotedMsg, media, mediaType 
   const errors = [];
   const attempts = [];
   if (cachedMsg?.key && cachedMsg?.message) attempts.push(["cache", cachedMsg]);
+  else if (cachedMsg)
+    errors.push("cache: stub sem conteudo (decrypt falhou na chegada)");
+  else errors.push("cache: mensagem nao esta no cache do bot");
   if (quotedMsg?.key && quotedMsg?.message) attempts.push(["quoted", quotedMsg]);
 
   for (const [label, msg] of attempts) {
@@ -84,4 +87,25 @@ export async function downloadViewOnce({ cachedMsg, quotedMsg, media, mediaType 
   const err = new Error(errors.join(" | ") || "sem fonte de download");
   err.attempts = errors;
   throw err;
+}
+
+// Quando a mensagem chegou como stub (decrypt falhou), o WhatsApp reenvia
+// via retry com o mesmo id. Espera a versao completa cair no cache em vez
+// de falhar na hora. Retorna a mensagem com conteudo, ou a ultima vista.
+export async function waitForCachedMessage(
+  load,
+  { timeoutMs = 25_000, intervalMs = 1_000, sleep } = {}
+) {
+  const doSleep =
+    sleep || ((ms) => new Promise((resolve) => setTimeout(resolve, ms)));
+  const deadline = Date.now() + timeoutMs;
+  let last = null;
+  for (;;) {
+    try {
+      last = (await load()) || last;
+    } catch {}
+    if (last?.message) return last;
+    if (Date.now() >= deadline) return last;
+    await doSleep(Math.min(intervalMs, Math.max(0, deadline - Date.now())));
+  }
 }
