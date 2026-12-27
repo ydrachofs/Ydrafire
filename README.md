@@ -5,7 +5,7 @@ Bot de WhatsApp do Ikaro, rodando no Termux. Base: [Atlas-MD](https://github.com
 - Prefixo `/` (ex.: `/menu`, `/help`, `/ping`)
 - Dono: Ikaro (sem os numeros "integrados" do autor original)
 - `/calc` sem eval aberto; chave Tenor do autor removida
-- Sem MongoDB o bot roda e responde (fail-soft), so nao persiste configs/mods/bans. Com `MONGODB=` no `.env`, persiste tudo e guarda a sessao.
+- Sem MongoDB o bot roda e responde (fail-soft), so nao persiste configs/mods/bans. Na primeira subida, o `start.sh` pede a URI do MongoDB (entrada oculta) e salva so no `.env` local; com ela, persiste tudo e guarda a sessao.
 - Imagens em `.b64`, decodificadas pelo `start.sh` (o repo so aceita texto no push).
 
 ## Rodar no Termux
