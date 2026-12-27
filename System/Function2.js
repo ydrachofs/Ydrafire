@@ -8,7 +8,8 @@ import { sizeFormatter } from "human-readable";
 import util from "util";
 import { Jimp } from "jimp";
 import child_process from "child_process";
-import ffmpegStatic from "ffmpeg-static";
+import { ffmpegPath } from "./Ffmpeg.js";
+const ffmpegStatic = ffmpegPath();
 
 export const unixTimestampSeconds = (date = new Date()) =>
   Math.floor(date.getTime() / 1000);

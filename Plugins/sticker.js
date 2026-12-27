@@ -1,6 +1,6 @@
 import fs from "fs";
 import axios from "axios";
-import { Sticker, StickerTypes } from "wa-sticker-formatter";
+import { makeSticker } from "../System/Sticker.js";
 import { GraphOrg as TelegraPh } from "../System/Uploader.js";
 import {   fetchJson,   getBuffer,   GIFBufferToVideoBuffer, } from "../System/Function2.js";
 let mergedCommands = [
@@ -59,16 +59,7 @@ export default {
         if (/image/.test(mime)) {
           await doReact("🔖");
           let mediaMess = await quoted.download();
-          let stickerMess = new Sticker(mediaMess, {
-            pack: packname,
-            author: pushName,
-            type: StickerTypes.FULL,
-            categories: ["🤩", "🎉"],
-            id: "12345",
-            quality: 70,
-            background: "transparent",
-          });
-          const stickerBuffer = await stickerMess.toBuffer();
+          const stickerBuffer = await makeSticker(mediaMess, { pack: packname, author: pushName, type: "full", quality: 70 });
           Atlas.sendMessage(m.from, { sticker: stickerBuffer }, { quoted: m });
         } else if (/video/.test(mime)) {
           await doReact("🔖");
@@ -81,16 +72,7 @@ export default {
               { quoted: m }
             );
           }
-          let stickerMess = new Sticker(mediaMess, {
-            pack: packname,
-            author: pushName,
-            type: StickerTypes.FULL,
-            categories: ["🤩", "🎉"],
-            id: "12345",
-            quality: 70,
-            background: "transparent",
-          });
-          const stickerBuffer2 = await stickerMess.toBuffer();
+          const stickerBuffer2 = await makeSticker(mediaMess, { pack: packname, author: pushName, type: "full", quality: 70 });
           Atlas.sendMessage(m.from, { sticker: stickerBuffer2 }, { quoted: m });
         } else {
           await doReact("❌");
@@ -120,16 +102,7 @@ export default {
         }
         if (/webp/.test(mime)) {
           let mediaMess = await quoted.download();
-          let stickerMess = new Sticker(mediaMess, {
-            pack: packName,
-            author: authorName,
-            type: StickerTypes.FULL,
-            categories: ["🤩", "🎉"],
-            id: "12345",
-            quality: 70,
-            background: "transparent",
-          });
-          const stickerBuffer = await stickerMess.toBuffer();
+          const stickerBuffer = await makeSticker(mediaMess, { pack: packName, author: authorName, type: "full", quality: 70 });
           Atlas.sendMessage(m.from, { sticker: stickerBuffer }, { quoted: m });
         } else {
           await doReact("❌");
@@ -145,16 +118,7 @@ export default {
         if (/image/.test(mime)) {
           await doReact("🃏");
           let mediaMess = await quoted.download();
-          let stickerMess = new Sticker(mediaMess, {
-            pack: packname,
-            author: pushName,
-            type: StickerTypes.CROPPED,
-            categories: ["🤩", "🎉"],
-            id: "12345",
-            quality: 70,
-            background: "transparent",
-          });
-          const stickerBuffer = await stickerMess.toBuffer();
+          const stickerBuffer = await makeSticker(mediaMess, { pack: packname, author: pushName, type: "crop", quality: 70 });
           Atlas.sendMessage(m.from, { sticker: stickerBuffer }, { quoted: m });
         } else if (/video/.test(mime)) {
           await doReact("🃏");
@@ -163,16 +127,7 @@ export default {
             await doReact("❌");
             return m.reply("Please send video less than 15 seconds.");
           }
-          let stickerMess = new Sticker(mediaMess, {
-            pack: packname,
-            author: pushName,
-            type: StickerTypes.CROPPED,
-            categories: ["🤩", "🎉"],
-            id: "12345",
-            quality: 70,
-            background: "transparent",
-          });
-          const stickerBuffer2 = await stickerMess.toBuffer();
+          const stickerBuffer2 = await makeSticker(mediaMess, { pack: packname, author: pushName, type: "crop", quality: 70 });
           Atlas.sendMessage(m.from, { sticker: stickerBuffer2 }, { quoted: m });
         } else {
           await doReact("❌");
@@ -196,17 +151,7 @@ export default {
           const mem = await TelegraPh(media);
           const meme = `https://api.memegen.link/images/custom/-/${text}.png?background=${mem}`;
 
-          let stickerMess = new Sticker(meme, {
-            pack: packname,
-            author: pushName,
-            type: StickerTypes.FULL,
-            categories: ["🤩", "🎉"],
-            id: "12345",
-            quality: 70,
-            background: "transparent",
-          });
-
-          const stickerBuffer2 = await stickerMess.toBuffer();
+          const stickerBuffer2 = await makeSticker(meme, { pack: packname, author: pushName, type: "full", quality: 70 });
           await Atlas.sendMessage(
             m.from,
             { sticker: stickerBuffer2 },
@@ -287,17 +232,7 @@ export default {
           "base64"
         );
 
-        let stickerMess = new Sticker("quote.png", {
-          pack: packname,
-          author: pushName,
-          type: StickerTypes.FULL,
-          categories: ["🤩", "🎉"],
-          id: "12345",
-          quality: 70,
-          background: "transparent",
-        });
-
-        const stickerBuffer2 = await stickerMess.toBuffer();
+        const stickerBuffer2 = await makeSticker("quote.png", { pack: packname, author: pushName, type: "full", quality: 70 });
         await Atlas.sendMessage(
           m.from,
           { sticker: stickerBuffer2 },
@@ -335,17 +270,7 @@ export default {
         const stcBuff = await getBuffer(imgUrl);
         await fs.promises.writeFile("emoji.png", stcBuff);
 
-        let stickerMess2 = new Sticker("emoji.png", {
-          pack: packname,
-          author: pushName,
-          type: StickerTypes.FULL,
-          categories: ["🤩", "🎉"],
-          id: "12345",
-          quality: 70,
-          background: "transparent",
-        });
-
-        const stickerBuffer = await stickerMess2.toBuffer();
+        const stickerBuffer = await makeSticker("emoji.png", { pack: packname, author: pushName, type: "full", quality: 70 });
         await Atlas.sendMessage(
           m.from,
           { sticker: stickerBuffer },

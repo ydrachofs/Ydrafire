@@ -2,7 +2,7 @@ import axios from "axios";
 import yts from "youtube-yts";
 import { searchit } from "@fantox01/search-it";
 import { ringtone, wallpaper } from "../System/Scrapers.js";
-import { Sticker, StickerTypes } from "wa-sticker-formatter";
+import { makeSticker } from "../System/Sticker.js";
 import { getLyrics } from "@fantox01/lyrics-scraper";
 
 let mergedCommands = [
@@ -238,16 +238,7 @@ export default {
         });
         let buffer = Buffer.from(response.data, "utf-8");
 
-        let stickerMess = new Sticker(buffer, {
-          pack: packname,
-          author: pushName,
-          type: StickerTypes.FULL,
-          categories: ["🤩", "🎉"],
-          id: "12345",
-          quality: 60,
-          background: "transparent",
-        });
-        let stickerBuffer2 = await stickerMess.toBuffer();
+        const stickerBuffer2 = await makeSticker(buffer, { pack: packname, author: pushName, type: "full", quality: 60 });
         Atlas.sendMessage(m.from, { sticker: stickerBuffer2 }, { quoted: m });
         break;
 

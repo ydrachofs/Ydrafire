@@ -1,6 +1,6 @@
 import "./Configurations.js";
-import ffmpegStatic from "ffmpeg-static";
-process.env.FFMPEG_PATH = ffmpegStatic;
+import { ffmpegPath } from "./System/Ffmpeg.js";
+if (ffmpegPath()) process.env.FFMPEG_PATH = ffmpegPath();
 import {
   makeWASocket,
   DisconnectReason,
