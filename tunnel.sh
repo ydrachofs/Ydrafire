@@ -1,6 +1,6 @@
 #!/data/data/com.termux/files/usr/bin/bash
 # Tunel ngrok com dominio fixo (nao cai a cada 10min, URL nunca muda).
-DOMAIN="unheated-outbound-chance.ngrok-free.dev"
+DOMAIN="feisty-chevy-library.ngrok-free.dev"
 cd "$(dirname "$0")"
 command -v ngrok > /dev/null || pkg install -y ngrok
 if [ -f ngrok-token.txt ]; then
