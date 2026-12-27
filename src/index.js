@@ -116,26 +116,7 @@ async function handle(sock, msg) {
     else await send(sock, jid, `✅ antilink DESATIVADO ${onde}: links liberados. Manda /antilink de novo pra ativar.`);
     return;
   }
-  if (cmdMatch && ['antibot','antbot'].includes(cmdMatch[1].toLowerCase())) {
-    const on = antibot.apply(jid, cmdMatch[2]);
-    await new Promise(r => setTimeout(r, 3000 + Math.random() * 2000));
-    await send(sock, jid, on === null ? 'uso: /antibot (alterna), /antibot on, /antibot off' : on ? '🤖🚫 antibot ATIVADO: outros bots serao detectados e apagados!' : '✅ antibot DESATIVADO');
-    return;
-  }
-  if (cmdMatch && cmdMatch[1].toLowerCase() === 'marcarbot') {
-    const quoted = msg.message?.extendedTextMessage?.contextInfo?.participant;
-    if (quoted) { antibot.mark(jid, quoted); await send(sock, jid, '🤖🚫 bot marcado! tudo dele sera apagado.'); }
-    else await send(sock, jid, 'responde a mensagem do bot com /marcarbot');
-    return;
-  }
-  if (isGroup && antibot.isMarked(jid, msg.key.participant || jid)) {
-    try { await sock.sendMessage(jid, { delete: msg.key }); } catch(e){}
-    return;
-  }
-  if (isGroup && antibot.isEnabled(jid) && !hasPrefix) {
-    const pts = antibot.score(msg.key.participant || jid, text, msg, jid);
-    if (pts >= 3) { try { await sock.sendMessage(jid, { delete: msg.key }); } catch (e) {} await send(sock, jid, '🤖🚫 bot detectado e mensagem apagada!'); return; }
-  }
+  if (await antibot.handle(sock, msg)) return;
   // antilink ligado neste grupo + mensagem com link: apaga e avisa
   if (isGroup && antilink.isEnabled(jid) && antilink.hasLink(text) && !/^[!\/]/.test(text)) {
     try { await sock.sendMessage(jid, { delete: msg.key }); } catch (e) {}
