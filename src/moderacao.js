@@ -14,7 +14,7 @@ async function handle(sock, msg, text) {
   const jid = msg.key.remoteJid, who = msg.key.participant
   if (!jid?.endsWith('@g.us') || !who || msg.key.fromMe) return false
   const g = db[jid] ||= { mudos: [], palavrao: false }
-  const cmd = text.match(/^\/(mute|unmute|antpalavrao|antipalavrao)(?:\s+(.*))?$/i)
+  const cmd = text.match(/^\/(mute|unmute|desmute|antpalavrao|antipalavrao)(?:\s+(.*))?$/i)
   const bad = !cmd && g.palavrao && temPalavrao(text)
   if (!cmd && !bad && !g.mudos.includes(who)) return false
 
