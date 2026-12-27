@@ -23,6 +23,7 @@ import {
   envEnabled,
 } from "./System/RateLimit.js";
 import { classifyBotMessage } from "./System/Antibot.js";
+import { parseInteractiveReply, INTERACTIVE_RESPONSE_TYPES } from "./System/InteractiveMenu.js";
 import { scheduleReply } from "./System/ReplyDelay.js";
 
 // Anti-flood de comandos: vale sempre (desliga com CMD_LIMIT=off no .env).
@@ -92,31 +93,22 @@ function setStatusThrottled(Atlas, text) {
 export default async (Atlas, m, commands, chatUpdate) => {
   try {
     let { type, isGroup, sender, from } = m;
-    let body =
-      type == "buttonsResponseMessage"
-        ? m.message[type].selectedButtonId
-        : type == "listResponseMessage"
-          ? m.message[type].singleSelectReply.selectedRowId
-          : type == "templateButtonReplyMessage"
-            ? m.message[type].selectedId
-            : m.text;
+    // Clique em botao/lista do menu interativo vira comando:
+    // quick_reply -> templateButtonReply, single_select ->
+    // interactiveResponse (paramsJson com { id: "/comando" }).
+    const interactiveId = INTERACTIVE_RESPONSE_TYPES.has(type)
+      ? parseInteractiveReply(type, m.message)
+      : "";
+    let body = interactiveId || m.text || "";
     let response =
-      type === "conversation" && body?.startsWith(prefix)
+      body?.startsWith(prefix) &&
+      (type === "conversation" ||
+        type === "imageMessage" ||
+        type === "videoMessage" ||
+        type === "extendedTextMessage" ||
+        INTERACTIVE_RESPONSE_TYPES.has(type))
         ? body
-        : (type === "imageMessage" || type === "videoMessage") &&
-            body &&
-            body?.startsWith(prefix)
-          ? body
-          : type === "extendedTextMessage" && body?.startsWith(prefix)
-            ? body
-            : type === "buttonsResponseMessage" && body?.startsWith(prefix)
-              ? body
-              : type === "listResponseMessage" && body?.startsWith(prefix)
-                ? body
-                : type === "templateButtonReplyMessage" &&
-                    body?.startsWith(prefix)
-                  ? body
-                  : "";
+        : "";
 
     const metadata = m.isGroup ? await getGroupMetadata(Atlas, from) : {};
     const pushname = m.pushName || "NO name";
@@ -129,18 +121,32 @@ export default async (Atlas, m, commands, chatUpdate) => {
     const botNumber = await Atlas.decodeJid(Atlas.user.id);
     const botIdClean = sanitize(botNumber);
     const botLid = Atlas.user?.lid ? sanitize(Atlas.user.lid) : botIdClean;
-    const groupAdmins = m.isGroup
-      ? participants
-          .filter((p) => p.admin === "admin" || p.admin === "superadmin")
-          .map((p) => p.id)
+    const adminParticipants = m.isGroup
+      ? participants.filter(
+          (p) => p.admin === "admin" || p.admin === "superadmin",
+        )
       : [];
+    const groupAdmins = adminParticipants.map((p) => p.id);
+    // Participante pode vir como LID, PN ou com campos lid/phoneNumber
+    // separados (Baileys v7): compara todas as formas, senao o bot
+    // "admin" nao se reconhece e antibot/antilink nao apagam nada.
+    const participantIds = (p) =>
+      [p?.id, p?.lid, p?.phoneNumber].filter(Boolean).map(sanitize);
     const isBotAdmin = m.isGroup
-      ? groupAdmins.includes(botIdClean) ||
-        groupAdmins.includes(botLid) ||
-        groupAdmins.some((admin) => sanitize(admin) === botIdClean)
+      ? adminParticipants.some((p) => {
+          const ids = participantIds(p);
+          return ids.includes(botIdClean) || ids.includes(botLid);
+        })
       : false;
+    const senderIds = [
+      sanitize(m.sender),
+      m.key?.participant ? sanitize(m.key.participant) : null,
+      m.key?.participantAlt ? sanitize(m.key.participantAlt) : null,
+    ].filter(Boolean);
     const isGroupAdmin = m.isGroup
-      ? groupAdmins.some((a) => sanitize(a) === sanitize(m.sender))
+      ? adminParticipants.some((p) =>
+          participantIds(p).some((id) => senderIds.includes(id)),
+        )
       : false;
     // Baileys v7 LID resolution: m.sender is a LID (@lid).
     // The phone JID is available from:
@@ -312,42 +318,85 @@ export default async (Atlas, m, commands, chatUpdate) => {
       }
     }
 
-// Antibot de grupo (/antibot on): apaga mensagem de outro bot.
-    // Deteccao afinada em System/Antibot.js (prefixo sozinho nao apaga,
-    // entao comando de pessoa nao cai). Admin/dono/mod e o proprio bot
-    // sao isentos; sem bot admin nao da para apagar, nao bloqueia nada.
+// Antibot de grupo (/antibot on): apaga PARA TODOS a mensagem de
+    // outro bot (delete como admin do grupo). Deteccao em
+    // System/Antibot.js. Regras:
+    //  - Sinal FORTE (ID BAE5/3EB0 ou mensagem interativa, que pessoa
+    //    no app oficial nao gera): apaga mesmo se o bot rival for
+    //    admin do grupo. So dono/mod/proprio bot sao isentos.
+    //  - Sinal fraco combinado (menu/prefixo estrangeiro + ID curto):
+    //    admins humanos continuam isentos (evita falso positivo).
+    //  - Clique em botao/lista (interactiveResponse etc.) e pessoa
+    //    usando o menu: nunca apaga.
+    //  - Sem bot admin nao da para apagar para todos: avisa 1x/min
+    //    no grupo pedindo admin, em vez de falhar em silencio.
     // Fica antes do limiter/"command not found" para o bot rival nao
     // disparar resposta nossa e virar loop bot x bot.
     if (
       isAntibotOn &&
       m.isGroup &&
-      !isAdmin &&
       !isCreator &&
       !modcheck &&
       !itsMe &&
       !m.key?.fromMe &&
-      isBotAdmin
+      !INTERACTIVE_RESPONSE_TYPES.has(type)
     ) {
       const verdict = classifyBotMessage({ id: m.id, type, text: budy });
-      if (verdict.isBot) {
+      const shouldDelete =
+        verdict.isBot && (verdict.strong || !isGroupAdmin);
+      if (shouldDelete) {
+        if (!isBotAdmin) {
+          const warnKey = `${m.from}|sem-admin`;
+          if (Date.now() - (antibotWarnedAt.get(warnKey) || 0) > 60_000) {
+            antibotWarnedAt.set(warnKey, Date.now());
+            await Atlas.sendMessage(from, {
+              text: `🤖🚫 Detectei mensagem de outro bot, mas preciso ser *admin do grupo* para apagar para todos (antibot ligado).`,
+            }).catch(() => {});
+          }
+          return;
+        }
         if (!global.botDeletedMsgIds) global.botDeletedMsgIds = new Set();
         global.botDeletedMsgIds.add(m.id);
         setTimeout(() => global.botDeletedMsgIds?.delete(m.id), 300000);
-        await Atlas.sendMessage(from, {
-          delete: {
-            remoteJid: m.from,
-            fromMe: false,
-            id: m.id,
-            participant: m.sender,
-          },
-        }).catch(() => {});
+        // Apagar para todos exige a chave EXATA da mensagem original:
+        // remoteJid do grupo + participant como veio no key (LID ou PN).
+        // Se a 1a tentativa falhar, tenta as outras formas do remetente.
+        const participantForms = [
+          m.key?.participant,
+          m.sender,
+          m.key?.participantAlt,
+          resolvedSender,
+        ].filter((v, i, a) => v && a.indexOf(v) === i);
+        let deleted = false;
+        for (const participant of participantForms) {
+          try {
+            await Atlas.sendMessage(from, {
+              delete: {
+                remoteJid: m.key?.remoteJid || m.from,
+                fromMe: false,
+                id: m.id,
+                participant,
+              },
+            });
+            deleted = true;
+            break;
+          } catch (e) {
+            console.error(
+              `[ ATLAS ] Antibot: delete falhou (${participant}):`,
+              e.message,
+            );
+          }
+        }
+        console.log(
+          `[ ATLAS ] Antibot: ${deleted ? "apagou" : "NAO conseguiu apagar"} msg de ${m.sender} (${verdict.reasons.join(",")})`,
+        );
         const warnKey = `${m.from}|${m.sender}`;
-        if (Date.now() - (antibotWarnedAt.get(warnKey) || 0) > 60_000) {
+        if (deleted && Date.now() - (antibotWarnedAt.get(warnKey) || 0) > 60_000) {
           antibotWarnedAt.set(warnKey, Date.now());
           await Atlas.sendMessage(
             from,
             {
-              text: `🤖🚫 @${m.sender.split("@")[0]}, mensagem de bot apagada (antibot ligado neste grupo).`,
+              text: `🤖🚫 @${m.sender.split("@")[0]}, mensagem de bot apagada para todos (antibot ligado neste grupo).`,
               mentions: [m.sender],
             },
             { quoted: m },

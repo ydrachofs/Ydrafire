@@ -3,6 +3,13 @@ import axios from "axios";
 import path from "path";
 import { pathToFileURL } from "url";
 import os from "os";
+import {
+  sendInteractive,
+  quickReplyButton,
+  singleSelectButton,
+  buildCategorySections,
+  buildCommandSections,
+} from "../System/InteractiveMenu.js";
 // Velocidade do /menu: lista de comandos e video em cache na memoria.
 // Antes: reimportava todos os plugins e baixava o video da URL a cada /menu.
 let menuCache = null; // { formattedCommands, totalCmds, at }
@@ -26,6 +33,8 @@ let mergedCommands = [
   "help",
   "h",
   "menu",
+  "menutexto",
+  "menucat",
   "sc",
   "support",
   "supportgc",
@@ -226,6 +235,8 @@ export default {
       case "help":
       case "h":
       case "menu":
+      case "menutexto":
+      case "menucat":
         await doReact("☃️").catch(() => {});
         Atlas.sendPresenceUpdate("composing", m.from).catch(() => {});
         async function readUniqueCommands(dirPath) {
@@ -288,6 +299,8 @@ export default {
           systemcommands: { icon: "⚙️", label: "ꜱʏꜱᴛᴇᴍ" },
           revive: { icon: "👁️", label: "ᴠɪᴇᴡ ᴏɴᴄᴇ" },
           tools: { icon: "🧰", label: "ᴛᴏᴏʟꜱ" },
+          extras: { icon: "✨", label: "ᴇxᴛʀᴀꜱ" },
+          hotwheels: { icon: "🏎️", label: "ʜᴏᴛ ᴡʜᴇᴇʟꜱ" },
         };
 
         function formatCommands(allCommands) {
@@ -319,19 +332,26 @@ export default {
         const upS = upSec % 60;
         const uptimeStr = `${upH}h ${upM}m ${upS}s`;
 
-        let formattedCommands, totalCmds;
+        let formattedCommands, totalCmds, allCommands;
         if (menuCache && Date.now() - menuCache.at < 300_000) {
-          ({ formattedCommands, totalCmds } = menuCache);
+          ({ formattedCommands, totalCmds, allCommands } = menuCache);
         } else {
           const pluginsDir = path.join(process.cwd(), "Plugins");
-          const allCommands = await readUniqueCommands(pluginsDir);
+          allCommands = await readUniqueCommands(pluginsDir);
           totalCmds = allCommands.reduce(
             (acc, arr) => acc + arr.length - 1,
             0,
           );
           formattedCommands = formatCommands(allCommands);
-          menuCache = { formattedCommands, totalCmds, at: Date.now() };
+          menuCache = { formattedCommands, totalCmds, allCommands, at: Date.now() };
         }
+
+        // Categorias p/ menu interativo (lista clicavel).
+        const categories = (allCommands || []).map(([file, ...commands]) => {
+          const name = file.replace(".js", "");
+          const meta = categoryIcons[name] || { icon: "📌", label: name.toUpperCase() };
+          return { file: name, icon: meta.icon, label: meta.label, commands };
+        });
 
         var helpText = [
           `ᴋᴏɴɴɪᴄʜɪᴡᴀ *${pushName}* ꜱᴇɴᴘᴀɪ 👋`,
@@ -349,18 +369,110 @@ export default {
           `ᴘᴏᴡᴇʀᴇᴅ ʙʏ: © *ᴀ.ᴘ.ᴇ.x*`,
         ].join("\n");
 
-        try {
-          const videoBuf = await getMenuVideo(botVideo);
-          if (!videoBuf) throw new Error("video do menu indisponivel");
-          await Atlas.sendMessage(
-            m.from,
-            { video: videoBuf, gifPlayback: true, caption: helpText },
-            { quoted: m },
+        const sendTextMenu = async () => {
+          try {
+            const videoBuf = await getMenuVideo(botVideo);
+            if (!videoBuf) throw new Error("video do menu indisponivel");
+            await Atlas.sendMessage(
+              m.from,
+              { video: videoBuf, gifPlayback: true, caption: helpText },
+              { quoted: m },
+            );
+          } catch (e) {
+            console.error("[ ATLAS ] Menu com video falhou, enviando texto:", e.message);
+            await Atlas.sendMessage(m.from, { text: helpText }, { quoted: m });
+          }
+        };
+
+        // /menutexto (ou MENU_INTERACTIVE=off): menu classico.
+        const interactiveOff =
+          inputCMD === "menutexto" ||
+          String(process.env.MENU_INTERACTIVE || "").toLowerCase() === "off";
+
+        if (inputCMD === "menucat" && !interactiveOff) {
+          // Segundo nivel: comandos da categoria clicada.
+          const cat = categories.find(
+            (c) => c.file === String(args[0] || "").toLowerCase(),
           );
-        } catch (e) {
-          console.error("[ ATLAS ] Menu com video falhou, enviando texto:", e.message);
-          await Atlas.sendMessage(m.from, { text: helpText }, { quoted: m });
+          if (!cat) {
+            await Atlas.sendMessage(
+              m.from,
+              { text: `Categoria nao encontrada. Use *${prefix}menu*.` },
+              { quoted: m },
+            );
+            break;
+          }
+          try {
+            await sendInteractive(Atlas, m.from, {
+              headerTitle: `${cat.icon} ${cat.label}`,
+              headerImage: pic,
+              body: [
+                `${cat.icon} *${cat.label}*`,
+                ``,
+                `👋 Ola, *${pushName}*! Toque em *Comandos* e escolha um:`,
+                `📦 *${cat.commands.length}* comandos nesta categoria`,
+                ``,
+                `Comando que precisa de texto/midia pede o resto depois.`,
+              ].join("\n"),
+              footer: `${botName} • by A.P.E.X`,
+              buttons: [
+                singleSelectButton(
+                  "📂 Comandos",
+                  buildCommandSections(cat, prefix),
+                ),
+                quickReplyButton("↩️ Menu principal", `${prefix}menu`),
+              ],
+              quoted: m,
+            });
+          } catch (e) {
+            console.error("[ ATLAS ] Menu interativo (categoria) falhou, texto:", e.message);
+            await Atlas.sendMessage(
+              m.from,
+              {
+                text: `${cat.icon} *${cat.label}*\n\n${cat.commands.map((c) => `${prefix}${c}`).join(", ")}`,
+              },
+              { quoted: m },
+            );
+          }
+          break;
         }
+
+        if (!interactiveOff) {
+          // Menu principal interativo: botao "Menu completo" abre a
+          // lista de categorias (igual aos outros bots).
+          try {
+            await sendInteractive(Atlas, m.from, {
+              headerTitle: `📂 MENU PRINCIPAL`,
+              headerImage: pic,
+              body: [
+                `📂 *MENU PRINCIPAL*`,
+                ``,
+                `👋 Ola, *${pushName}*!`,
+                `🤖 *Bot:* ${botName}`,
+                `⌨️ *Prefixo:* ${prefix}`,
+                `📦 *Comandos:* ${totalCmds} disponiveis`,
+                `🕐 *Uptime:* ${uptimeStr}`,
+                `👑 *Criador:* A.P.E.X`,
+                ``,
+                `Toque em *Menu completo* para visualizar os comandos.`,
+              ].join("\n"),
+              footer: `${botName} • by A.P.E.X`,
+              buttons: [
+                singleSelectButton(
+                  "📂 Menu completo",
+                  buildCategorySections(categories, prefix),
+                ),
+                quickReplyButton("⚡ Status", `${prefix}alive`),
+                quickReplyButton("🔰 Suporte", `${prefix}support`),
+              ],
+              quoted: m,
+            });
+            break;
+          } catch (e) {
+            console.error("[ ATLAS ] Menu interativo falhou, fallback texto/video:", e.message);
+          }
+        }
+        await sendTextMenu();
 
         break;
 

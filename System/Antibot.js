@@ -13,7 +13,9 @@
 //   - Texto com prefixo de outro bot (!, ., #) + comando.
 //   - Texto tipo "menu de bot": varias linhas com comandos prefixados.
 //   - ID curto generico (<= 22 chars) sem assinatura conhecida.
-// Apaga se: sinal forte OU sinal fraco de texto + ID curto juntos
+// Apaga se: sinal forte (mesmo de admin — bot rival admin nao escapa)
+ // OU sinal fraco de texto + ID curto juntos (admin humano isento
+ // nesse caso, regra aplicada no Core.js).
 // (ex.: menu longo com prefixo estrangeiro vindo de ID curto). Texto
 // sozinho nunca apaga: um humano digitando "!menu" ou encaminhando o
 // menu de outro bot tem ID normal do app oficial -> nao apaga.
@@ -25,10 +27,21 @@ const INTERACTIVE_TYPES = new Set([
   "templateMessage",
   "interactiveMessage",
 ]);
+// Resposta a botao/lista = pessoa clicando no menu (nosso ou de
+// outro bot). Nunca e mensagem de bot, mesmo com ID curto.
+const RESPONSE_TYPES = new Set([
+  "interactiveResponseMessage",
+  "templateButtonReplyMessage",
+  "buttonsResponseMessage",
+  "listResponseMessage",
+]);
 const FOREIGN_PREFIX_CMD = /^[!.#][a-zA-Z][\w-]*(\s|$)/;
 const MENU_CMD_LINE = /^\s*[!./#][a-zA-Z][\w-]*\b/gm;
 
 export function classifyBotMessage({ id = "", type = "", text = "" } = {}) {
+  if (RESPONSE_TYPES.has(type)) {
+    return { isBot: false, strong: false, weak: 0, reasons: ["resposta-interativa"] };
+  }
   const reasons = [];
   let strong = false;
   let weak = 0;

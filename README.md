@@ -23,7 +23,8 @@ Configuracao em `.env` (criado a partir de `.env.example`): prefixo, dono (`MODS
 
 - Limiter de comandos sempre ativo: 6 comandos/10s por pessoa (dono/mod isentos; ajuste com `CMD_LIMIT_MAX`/`CMD_LIMIT_WINDOW_MS` ou desligue com `CMD_LIMIT=off` no `.env`).
 - `/antispam on|off` no grupo (admin + bot admin): flood acima de 8 mensagens/10s apaga o excesso e avisa uma vez (admins isentos; ajuste com `ANTISPAM_MAX`/`ANTISPAM_WINDOW_MS`).
-- `/antibot on|off` no grupo (admin + bot admin): apaga mensagem de outro bot (assinatura de ID de biblioteca de bot ou mensagem interativa; deteccao afinada em `System/Antibot.js` — prefixo de comando sozinho nao apaga, entao comando de pessoa nao cai; admins/dono/mod isentos). Aparece no `/menu` em Group Management.
+- `/antibot on|off` no grupo (admin + bot admin): apaga PARA TODOS mensagem de outro bot (assinatura de ID de biblioteca de bot ou mensagem interativa; deteccao afinada em `System/Antibot.js` — prefixo de comando sozinho nao apaga, entao comando de pessoa nao cai; sinal forte apaga mesmo se o bot rival for admin, dono/mod isentos; clique em botao/lista nunca apaga). Sem bot admin, avisa no grupo pedindo admin. Aparece no `/menu` em Group Management.
+- `/menu` interativo: botao nativo "Menu completo" abre lista de categorias, tocar numa categoria abre a lista de comandos e tocar num comando executa (`System/InteractiveMenu.js`, native-flow via Baileys rc14). Se o interativo falhar, cai automatico para o menu em video/texto; `/menutexto` forca o classico e `MENU_INTERACTIVE=off` no `.env` desliga.
 - Resposta de comando com delay aleatorio de 1-2s (`System/ReplyDelay.js`), sem bloquear outras mensagens; moderacao (antibot/antilink/antispam) continua imediata.
 - Login sem QR: ponha `PAIR_NUMBER=<numero do bot com DDI>` no `.env`; com a sessao deslogada, o codigo de pareamento aparece no terminal. As rotas locais `/api/qr` e `/api/pair` so aceitam acesso de localhost.
 
