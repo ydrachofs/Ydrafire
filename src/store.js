@@ -32,7 +32,7 @@ function add(entry) {
 function list(sinceId = 0) { return messages.filter((m) => m.id > sinceId); }
 function waitFor(sinceId, timeoutMs) {
   return new Promise((resolve) => {
-    if (list(sinceId).some((m) => m.direction === 'in')) return resolve(list(sinceId));
+    if (list(sinceId).some((m) => m.direction === 'in' && !m.handled)) return resolve(list(sinceId));
     const timer = setTimeout(() => { waiters.delete(wake); resolve(list(sinceId)); }, timeoutMs);
     const wake = () => { clearTimeout(timer); resolve(list(sinceId)); };
     waiters.add(wake);
@@ -50,7 +50,7 @@ function conversations() {
 }
 function metrics() {
   return { total: messages.length, lastId: seq,
-    in: messages.filter((m) => m.direction === 'in').length,
+    in: messages.filter((m) => m.direction === 'in' && !m.handled).length,
     out: messages.filter((m) => m.direction === 'out').length };
 }
 module.exports = { add, list, conversations, waitFor, metrics };

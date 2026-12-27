@@ -90,7 +90,8 @@ async function handle(sock, msg) {
 
   const text = textOf(msg);
   if (!text) return;
-  const added = store.add({ jid, msgId: msg.key.id, name: msg.pushName || jid.split('@')[0], isGroup, direction: 'in', text });
+  const hasPrefix = /^[!\/]/.test(text);
+  const added = store.add({ jid, msgId: msg.key.id, name: msg.pushName || jid.split('@')[0], isGroup, direction: 'in', text, handled: hasPrefix }); // prefixo = bot responde, Muse nao acorda
   if (!added) return; // duplicada
   recentMsgs.set(added.id, msg); if (recentMsgs.size > 200) recentMsgs.delete(recentMsgs.keys().next().value);
   relay.publish(added);
@@ -120,6 +121,11 @@ async function handle(sock, msg) {
       const out = typeof fn === 'function' ? await fn(ctx) : fn.response;
       if (out) await send(sock, jid, String(out));
     } catch (e) { await send(sock, jid, '⚠️ erro no comando: ' + e.message); }
+    return;
+  }
+  if (hasPrefix && !['ping','status','ajuda','menu','comparar','limpar'].includes((cmdMatch && cmdMatch[1].toLowerCase()) || '')) {
+    await new Promise(r => setTimeout(r, 3000 + Math.random() * 2000));
+    await send(sock, jid, '❓ comando nao encontrado. comandos: ' + [...commands.keys()].map(c => '/' + c).join(', '));
     return;
   }
   // comandos locais instantaneos (sem esperar a Muse)
