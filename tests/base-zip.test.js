@@ -6,7 +6,7 @@ import path from "path";
 import { isSecretPath, makeBaseZip } from "../System/BaseZip.js";
 
 test("segredos/sessao fora, codigo e .env.example dentro", () => {
-  for (const p of [".env", ".env.local", "System/session/creds.json", "data/apex-db.json", "node_modules/x/index.js", "owner-key.txt", "ngrok-ssh-key", "x.pem", "apex.log"])
+  for (const p of [".env", ".env.local", "System/session/creds.json", "data/apex-db.json", "node_modules/x/index.js", "owner-key.txt", "ngrok-ssh-key", "x.pem", "apex.log", "Assets/Atlas.jpg.b64"])
     assert.equal(isSecretPath(p), true, p);
   for (const p of ["index.js", ".env.example", "Plugins/core.js", "System/BaseZip.js"])
     assert.equal(isSecretPath(p), false, p);

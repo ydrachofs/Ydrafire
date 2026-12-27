@@ -23,6 +23,9 @@ export function isSecretPath(rel) {
   if (/\.(pem|key|p12|pfx|log|pid)$/i.test(base)) return true;
   if (/^(quickdb|data|antibot-state|antilink-state|moderacao|persona-state)\.json$/i.test(base)) return true;
   if (/\.muse-github-snapshot-sync\.json(\.tmp-.*)?$/i.test(base)) return true;
+  // Binario pesado fora: Assets/*.b64 (3,6MB) fazia o zip ter 2,8MB e o
+  // upload no WhatsApp travava/carregava sem enviar. Base = codigo.
+  if (/\.b64$/i.test(base)) return true;
   return false;
 }
 
@@ -38,6 +41,7 @@ export function collectBaseFiles(root = process.cwd(), { maxFiles = 2000, maxByt
       if (entry.isDirectory()) walk(full);
       else if (entry.isFile()) {
         const size = fs.statSync(full).size;
+        if (size > 512 * 1024) continue; // imagem/binario grande: fora do zip
         total += size;
         if (files.length >= maxFiles || total > maxBytes) {
           throw new Error("codigo grande demais para enviar pelo WhatsApp");

@@ -219,30 +219,35 @@ export default {
       }
 
       case "script":
-      case "sc":
+      case "sc": {
+        // Texto puro: foto de 2,7MB a cada comando = upload lento no movel.
+        const t0 = Date.now();
         await doReact("🧣");
-        let repoInfo = await axios.get(
-          "https://api.github.com/repos/ydrachofs/Ydrafire",
-        );
-        let repo = repoInfo.data;
-        let txt = `            🧣 *${botName}'s Script* 🧣\n\n*🎀 Total Forks:* ${
-          repo.forks_count
-        }\n*⭐ Total Stars:* ${repo.stargazers_count}\n*📜 License:* ${
-          repo.license?.name || "MIT"
-        }\n*📁 Repo Size:* ${(repo.size / 1024).toFixed(
-          2,
-        )} MB\n*📅 Last Updated:* ${repo.updated_at}\n\n*🔗 Repo Link:* ${
-          repo.html_url
-        }\n\n❝ Dont forget to give a Star ⭐ to the repo. It's made with restless hardwork by *A.P.E.X*. ❞\n\n*©️ A.P.E.X- ${new Date().getFullYear()}*`;
-        Apex.sendMessage(m.from, { image: pic, caption: txt }, { quoted: m });
+        let txt;
+        try {
+          const { data: repo } = await axios.get(
+            "https://api.github.com/repos/ydrachofs/Ydrafire",
+            { timeout: 8000 },
+          );
+          txt = `🧣 *${botName}'s Script* 🧣\n\n*🎀 Total Forks:* ${repo.forks_count}\n*⭐ Total Stars:* ${repo.stargazers_count}\n*📜 License:* ${repo.license?.name || "MIT"}\n*📁 Repo Size:* ${(repo.size / 1024).toFixed(2)} MB\n*📅 Last Updated:* ${repo.updated_at}\n\n*🔗 Repo Link:* ${repo.html_url}\n\n*©️ A.P.E.X- ${new Date().getFullYear()}*`;
+        } catch (e) {
+          console.error("[ A.P.E.X ] /script GitHub falhou:", e.message);
+          txt = `🧣 *${botName}'s Script* 🧣\n\n*🔗 Repo Link:* https://github.com/ydrachofs/Ydrafire\n\n*©️ A.P.E.X- ${new Date().getFullYear()}*`;
+        }
+        await withTimeout(Apex.sendMessage(m.from, { text: txt }, { quoted: m }), 15000, "script");
+        console.log(`[ A.P.E.X ] /script concluido em ${Date.now() - t0}ms`);
         break;
+      }
 
       case "support":
-      case "supportgc":
+      case "supportgc": {
+        const t0 = Date.now();
         await doReact("🔰");
-        let txt2 = `              🧣 *Support Group* 🧣\n\n*${botName}* is an open source project, and we are always happy to help you.\n\n*Link:* ${suppL}\n\n*Note:* Please don't spam in the group, and don't message *Admins directly* without permission. Ask for help inside *Group*.\n\n*Thanks for using A.P.E.X — by A.P.E.X.*`;
-        Apex.sendMessage(m.from, { image: pic, caption: txt2 }, { quoted: m });
+        const txt2 = `🔰 *Support Group* 🔰\n\n*${botName}* is an open source project, and we are always happy to help you.\n\n*Link:* ${suppL}\n\n*Note:* Please don't spam in the group, and don't message *Admins directly* without permission. Ask for help inside *Group*.\n\n*Thanks for using A.P.E.X — by A.P.E.X.*`;
+        await withTimeout(Apex.sendMessage(m.from, { text: txt2 }, { quoted: m }), 15000, "support");
+        console.log(`[ A.P.E.X ] /support concluido em ${Date.now() - t0}ms`);
         break;
+      }
 
       case "help":
       case "h":
@@ -512,18 +517,22 @@ export default {
           return Apex.sendMessage(m.from, { text: "So o *dono* pode usar /base." }, { quoted: m });
         }
         await doReact("📦");
+        const baseT0 = Date.now();
         try {
           const { zip, files } = makeBaseZip(process.cwd());
           const stamp = new Date().toISOString().slice(0, 10);
-          await Apex.sendMessage(m.from, {
+          console.log(`[ A.P.E.X ] /base zip pronto: ${files.length} arquivos, ${(zip.length / 1024).toFixed(0)} KB em ${Date.now() - baseT0}ms, enviando...`);
+          await withTimeout(Apex.sendMessage(m.from, {
             document: zip,
             mimetype: "application/zip",
             fileName: `apex-base-${stamp}.zip`,
-            caption: `📦 *Base do bot* — ${files.length} arquivos, ${(zip.length / 1024 / 1024).toFixed(2)} MB\nSem .env, sessao, dados nem node_modules.`,
-          }, { quoted: m });
+            caption: `📦 *Base do bot* — ${files.length} arquivos, ${(zip.length / 1024).toFixed(0)} KB\nSem .env, sessao, dados, node_modules nem imagem pesada (.b64).`,
+          }, { quoted: m }), Number(process.env.BASE_SEND_TIMEOUT_MS) || 60000, "base");
+          console.log(`[ A.P.E.X ] /base enviado em ${Date.now() - baseT0}ms`);
         } catch (e) {
+          console.error(`[ A.P.E.X ] /base falhou apos ${Date.now() - baseT0}ms:`, e.message);
           await doReact("❌");
-          await Apex.sendMessage(m.from, { text: `Erro ao gerar a base: ${e.message}` }, { quoted: m });
+          await Apex.sendMessage(m.from, { text: `Erro ao enviar a base: ${e.message}\nTenta de novo com Wi-Fi; log no terminal mostra onde travou.` }, { quoted: m }).catch(() => {});
         }
         break;
       }
