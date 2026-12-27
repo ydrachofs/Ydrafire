@@ -29,7 +29,7 @@ test("candidato principal e o id canonico do grupo", () => {
 test("remove com LID mesmo marcando pelo numero, status 200 confirma", async () => {
   const calls = [];
   let members = [...lidGroup];
-  const Atlas = {
+  const Apex = {
     groupMetadata: async () => ({ participants: members }),
     groupParticipantsUpdate: async (_g, [jid], action) => {
       calls.push([jid, action]);
@@ -38,28 +38,28 @@ test("remove com LID mesmo marcando pelo numero, status 200 confirma", async () 
       return [{ status: "200", jid, phoneNumber: PN }];
     },
   };
-  const r = await removeFromGroup(Atlas, "1@g.us", PN, []);
+  const r = await removeFromGroup(Apex, "1@g.us", PN, []);
   assert.equal(r.removed, true);
   assert.deepEqual(calls, [[LID, "remove"]]);
 });
 
 test("status != 200 nao anuncia removido e tenta outra forma", async () => {
-  const Atlas = {
+  const Apex = {
     groupMetadata: async () => ({ participants: lidGroup }),
     groupParticipantsUpdate: async (_g, [jid]) => [{ status: "403", jid }],
   };
-  const r = await removeFromGroup(Atlas, "1@g.us", PN, []);
+  const r = await removeFromGroup(Apex, "1@g.us", PN, []);
   assert.equal(r.removed, false);
   assert.ok(r.attempts.length >= 2);
   assert.ok(r.attempts.every((a) => a.status === "403"));
 });
 
 test("quem nao esta no grupo nao e dado como removido", async () => {
-  const Atlas = {
+  const Apex = {
     groupMetadata: async () => ({ participants: lidGroup }),
     groupParticipantsUpdate: async (_g, [jid]) => [{ status: "404", jid }],
   };
-  const r = await removeFromGroup(Atlas, "1@g.us", "5500000000000@s.whatsapp.net", []);
+  const r = await removeFromGroup(Apex, "1@g.us", "5500000000000@s.whatsapp.net", []);
   assert.equal(r.removed, false);
   assert.equal(r.notInGroup, true);
 });

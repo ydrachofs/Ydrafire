@@ -66,19 +66,19 @@ const db = new QuickDB({ driver: new JSONDriver() });
 // Antes: groupMetadata() (rede) aguardado em TODA mensagem de grupo.
 const groupMetaCache = new Map(); // jid -> { data, at }
 const GROUP_META_FRESH_MS = 15_000;
-async function getGroupMetadata(Atlas, jid) {
+async function getGroupMetadata(Apex, jid) {
   const hit = groupMetaCache.get(jid);
   if (hit) {
     if (Date.now() - hit.at > GROUP_META_FRESH_MS) {
       hit.at = Date.now(); // evita refresh duplicado
-      Atlas.groupMetadata(jid)
+      Apex.groupMetadata(jid)
         .then((data) => groupMetaCache.set(jid, { data, at: Date.now() }))
         .catch(() => {});
     }
     return hit.data;
   }
   const data = await Promise.race([
-    Atlas.groupMetadata(jid).catch(() => ({})),
+    Apex.groupMetadata(jid).catch(() => ({})),
     new Promise((r) => setTimeout(() => r({}), 8000)),
   ]);
   if (data && data.participants) groupMetaCache.set(jid, { data, at: Date.now() });
@@ -87,13 +87,13 @@ async function getGroupMetadata(Atlas, jid) {
 
 // Velocidade: status do bot no maximo 1x a cada 5 min, sem aguardar.
 let lastStatusAt = 0;
-function setStatusThrottled(Atlas, text) {
+function setStatusThrottled(Apex, text) {
   const now = Date.now();
   if (now - lastStatusAt < 300_000) return;
   lastStatusAt = now;
-  Promise.resolve(Atlas.setStatus(text)).catch(() => {});
+  Promise.resolve(Apex.setStatus(text)).catch(() => {});
 }
-export default async (Atlas, m, commands, chatUpdate) => {
+export default async (Apex, m, commands, chatUpdate) => {
   try {
     let { type, isGroup, sender, from } = m;
     // Clique em botao/lista do menu interativo vira comando:
@@ -113,7 +113,7 @@ export default async (Atlas, m, commands, chatUpdate) => {
         ? body
         : "";
 
-    const metadata = m.isGroup ? await getGroupMetadata(Atlas, from) : {};
+    const metadata = m.isGroup ? await getGroupMetadata(Apex, from) : {};
     const pushname = m.pushName || "NO name";
     const participants = m.isGroup ? metadata.participants || [] : [sender];
     const quoted = m.quoted ? m.quoted : m;
@@ -121,9 +121,9 @@ export default async (Atlas, m, commands, chatUpdate) => {
       if (!jid) return "";
       return jid.split("@")[0].split(":")[0] + "@" + jid.split("@")[1];
     };
-    const botNumber = await Atlas.decodeJid(Atlas.user.id);
+    const botNumber = await Apex.decodeJid(Apex.user.id);
     const botIdClean = sanitize(botNumber);
-    const botLid = Atlas.user?.lid ? sanitize(Atlas.user.lid) : botIdClean;
+    const botLid = Apex.user?.lid ? sanitize(Apex.user.lid) : botIdClean;
     const adminParticipants = m.isGroup
       ? participants.filter(
           (p) => p.admin === "admin" || p.admin === "superadmin",
@@ -155,7 +155,7 @@ export default async (Atlas, m, commands, chatUpdate) => {
     // The phone JID is available from:
     //   1. m.key.participantAlt (set by Baileys on every group message)
     //   2. participant.phoneNumber (in group metadata)
-    //   3. Atlas.user.id (if sender is the bot itself)
+    //   3. Apex.user.id (if sender is the bot itself)
     let resolvedSender = m.sender;
     if (m.sender.endsWith("@lid")) {
       // 1. Check cached LID→phone mapping first
@@ -213,7 +213,7 @@ export default async (Atlas, m, commands, chatUpdate) => {
     // Reacao e cosmetica: dispara em background para nao atrasar a resposta
     // (antes cada comando esperava a reacao voltar da rede antes de responder).
     function doReact(emoji) {
-      Atlas.sendMessage(m.from, { react: { text: emoji, key: m.key } }).catch(
+      Apex.sendMessage(m.from, { react: { text: emoji, key: m.key } }).catch(
         () => {},
       );
       return Promise.resolve();
@@ -352,7 +352,7 @@ export default async (Atlas, m, commands, chatUpdate) => {
           const warnKey = `${m.from}|sem-admin`;
           if (Date.now() - (antibotWarnedAt.get(warnKey) || 0) > 60_000) {
             antibotWarnedAt.set(warnKey, Date.now());
-            await Atlas.sendMessage(from, {
+            await Apex.sendMessage(from, {
               text: `🤖🚫 Detectei mensagem de outro bot, mas preciso ser *admin do grupo* para apagar para todos (antibot ligado).`,
             }).catch(() => {});
           }
@@ -373,7 +373,7 @@ export default async (Atlas, m, commands, chatUpdate) => {
         let deleted = false;
         for (const participant of participantForms) {
           try {
-            await Atlas.sendMessage(from, {
+            await Apex.sendMessage(from, {
               delete: {
                 remoteJid: m.key?.remoteJid || m.from,
                 fromMe: false,
@@ -385,18 +385,18 @@ export default async (Atlas, m, commands, chatUpdate) => {
             break;
           } catch (e) {
             console.error(
-              `[ ATLAS ] Antibot: delete falhou (${participant}):`,
+              `[ A.P.E.X ] Antibot: delete falhou (${participant}):`,
               e.message,
             );
           }
         }
         console.log(
-          `[ ATLAS ] Antibot: ${deleted ? "apagou" : "NAO conseguiu apagar"} msg de ${m.sender} (${verdict.reasons.join(",")})`,
+          `[ A.P.E.X ] Antibot: ${deleted ? "apagou" : "NAO conseguiu apagar"} msg de ${m.sender} (${verdict.reasons.join(",")})`,
         );
         const warnKey = `${m.from}|${m.sender}`;
         if (deleted && Date.now() - (antibotWarnedAt.get(warnKey) || 0) > 60_000) {
           antibotWarnedAt.set(warnKey, Date.now());
-          await Atlas.sendMessage(
+          await Apex.sendMessage(
             from,
             {
               text: `🤖🚫 @${m.sender.split("@")[0]}, mensagem de bot apagada para todos (antibot ligado neste grupo).`,
@@ -448,7 +448,7 @@ export default async (Atlas, m, commands, chatUpdate) => {
         // Allow own group invite link
         let isOwnLink = false;
         try {
-          const linkgce = await Atlas.groupInviteCode(from);
+          const linkgce = await Apex.groupInviteCode(from);
           isOwnLink = detectedUrls.every((u) => u.includes(`chat.whatsapp.com/${linkgce}`));
         } catch {}
 
@@ -460,7 +460,7 @@ export default async (Atlas, m, commands, chatUpdate) => {
           setTimeout(() => global.botDeletedMsgIds?.delete(m.id), 300000);
 
           // Delete the message
-          await Atlas.sendMessage(from, {
+          await Apex.sendMessage(from, {
             delete: {
               remoteJid: m.from,
               fromMe: false,
@@ -469,7 +469,7 @@ export default async (Atlas, m, commands, chatUpdate) => {
             },
           });
           const bvl = `\`\`\`「  Antilink System  」\`\`\`\n\n*⚠️ Link detected !*\n\n*🚫 @${m.sender.split("@")[0]}, you are not allowed to send links in this group !*\n`;
-          await Atlas.sendMessage(from, { text: bvl, mentions: [m.sender] }, { quoted: m });
+          await Apex.sendMessage(from, { text: bvl, mentions: [m.sender] }, { quoted: m });
         }
       }
     }
@@ -490,7 +490,7 @@ export default async (Atlas, m, commands, chatUpdate) => {
         if (!global.botDeletedMsgIds) global.botDeletedMsgIds = new Set();
         global.botDeletedMsgIds.add(m.id);
         setTimeout(() => global.botDeletedMsgIds?.delete(m.id), 300000);
-        await Atlas.sendMessage(from, {
+        await Apex.sendMessage(from, {
           delete: {
             remoteJid: m.from,
             fromMe: false,
@@ -499,7 +499,7 @@ export default async (Atlas, m, commands, chatUpdate) => {
           },
         }).catch(() => {});
         if (verdict.firstExceeded) {
-          await Atlas.sendMessage(
+          await Apex.sendMessage(
             from,
             {
               text: `🚫 @${m.sender.split("@")[0]}, para de floodar! Mensagens em excesso serão apagadas.`,
@@ -562,13 +562,13 @@ export default async (Atlas, m, commands, chatUpdate) => {
       );
       if (isGroupChatbotOn == true && isBotMentioned) {
         try {
-          await Atlas.sendPresenceUpdate('composing', m.from);
+          await Apex.sendPresenceUpdate('composing', m.from);
           const txtChatbot = await fetchGeminiReply(budy);
           await m.reply(txtChatbot);
         } catch (e) {
-          console.error("[ ATLAS ] Group chatbot error:", e.message);
+          console.error("[ A.P.E.X ] Group chatbot error:", e.message);
         } finally {
-          Atlas.sendPresenceUpdate('paused', m.from).catch(() => {});
+          Apex.sendPresenceUpdate('paused', m.from).catch(() => {});
         }
       }
     }
@@ -576,13 +576,13 @@ export default async (Atlas, m, commands, chatUpdate) => {
     if (!m.isGroup && !isCmd && !icmd) {
       if (isPmChatbotOn == true) {
         try {
-          await Atlas.sendPresenceUpdate('composing', m.from);
+          await Apex.sendPresenceUpdate('composing', m.from);
           const txtChatbot = await fetchGeminiReply(budy);
           await m.reply(txtChatbot);
         } catch (e) {
-          console.error("[ ATLAS ] PM chatbot error:", e.message);
+          console.error("[ A.P.E.X ] PM chatbot error:", e.message);
         } finally {
-          Atlas.sendPresenceUpdate('paused', m.from).catch(() => {});
+          Apex.sendPresenceUpdate('paused', m.from).catch(() => {});
         }
       }
     }
@@ -627,14 +627,14 @@ export default async (Atlas, m, commands, chatUpdate) => {
     const uptime = () => formatTime(process.uptime());
 
     let upTxt = `〘  ${botName} Personal Edition  〙    ⚡ Uptime: ${uptime()}`;
-    setStatusThrottled(Atlas, upTxt);
+    setStatusThrottled(Apex, upTxt);
 
     if (!icmd || typeof cmd.start !== "function") return;
     // Delay aleatorio de 1-2s antes de responder o comando, sem travar
     // o bot: outras mensagens (moderacao etc.) seguem processando.
-    Atlas.sendPresenceUpdate("composing", m.from).catch(() => {});
+    Apex.sendPresenceUpdate("composing", m.from).catch(() => {});
     const ctx = {
-      name: "Atlas",
+      name: "A.P.E.X",
       metadata,
       pushName: pushname,
       participants,
@@ -671,19 +671,19 @@ export default async (Atlas, m, commands, chatUpdate) => {
     scheduleReply(async () => {
       try {
         await Promise.race([
-          cmd.start(Atlas, m, ctx),
+          cmd.start(Apex, m, ctx),
           new Promise((_, rej) =>
             setTimeout(() => rej(new Error("tempo esgotado (120s) — API lenta ou fora do ar")), 120000),
           ),
         ]);
       } catch (e) {
-        console.error(`[ ATLAS ] Comando /${inputCMD} falhou:`, e);
+        console.error(`[ A.P.E.X ] Comando /${inputCMD} falhou:`, e);
         await m.reply(`❌ Erro no comando /${inputCMD}: ${e.message || e}`).catch(() => {});
       } finally {
-        Atlas.sendPresenceUpdate("paused", m.from).catch(() => {});
+        Apex.sendPresenceUpdate("paused", m.from).catch(() => {});
       }
     });
   } catch (e) {
-    console.error("[ ATLAS ] Erro ao processar mensagem:", e);
+    console.error("[ A.P.E.X ] Erro ao processar mensagem:", e);
   }
 };

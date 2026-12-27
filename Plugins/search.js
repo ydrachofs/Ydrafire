@@ -38,7 +38,7 @@ export default {
     "wikipedia",
   ],
   description: "All picture related commands",
-  start: async (Atlas, m, { inputCMD, text, doReact, prefix, pushName }) => {
+  start: async (Apex, m, { inputCMD, text, doReact, prefix, pushName }) => {
     switch (inputCMD) {
       case "google":
       case "search":
@@ -59,7 +59,7 @@ export default {
           for (const result of googleSearch) {
             resText += `_📍 Result:_ *${result.index + 1}*\n\n_🎀 Title:_ *${result.page}*\n\n_🔶 Description:_ *${result.desc}*\n\n_🔷 Link:_ *${result.url}*\n\n\n`;
           }
-          await Atlas.sendMessage(
+          await Apex.sendMessage(
             m.from,
             {
               video: {
@@ -85,7 +85,7 @@ export default {
           );
         }
         await doReact("📃");
-        await Atlas.sendPresenceUpdate('composing', m.from);
+        await Apex.sendPresenceUpdate('composing', m.from);
         try {
           let result = await getLyrics(text);
           if (
@@ -95,7 +95,7 @@ export default {
             result.thumbnail
           ) {
             let resText2 = `  *『  ⚡️ Lyrics Search Engine ⚡️  』*\n\n\n_Search Term:_ *${text}*\n\n\n*📍 Lyrics:* \n\n${result.lyrics}\n\n\n_*Powered by:*_ *Lyrics Scraper - by FantoX*\n\n_*Url:*_ https://github.com/FantoX/lyrics-scraper \n`;
-            await Atlas.sendMessage(
+            await Apex.sendMessage(
               m.from,
               {
                 image: {
@@ -168,7 +168,7 @@ export default {
           //sections,
         };
 
-        await Atlas.sendMessage(m.from, buttonMessage, { quoted: m });
+        await Apex.sendMessage(m.from, buttonMessage, { quoted: m });
         break;
 
       case "ringtone":
@@ -182,7 +182,7 @@ export default {
         let resultRT = await ringtone(text);
         if (!resultRT?.length) return m.reply('❌ Nenhum ringtone encontrado.');
         let resultR = resultRT[Math.floor(Math.random() * resultRT.length)];
-        await Atlas.sendMessage(
+        await Apex.sendMessage(
           m.from,
           {
             audio: { url: resultR.audio },
@@ -216,7 +216,7 @@ export default {
 🎐 *Vento:* ${cc.windspeedKmph} km/h
 `;
 
-        await Atlas.sendMessage(
+        await Apex.sendMessage(
           m.from,
           {
             video: {
@@ -251,7 +251,7 @@ export default {
         let buffer = Buffer.from(response.data, "utf-8");
 
         const stickerBuffer2 = await makeSticker(buffer, { pack: packname, author: pushName, type: "full", quality: 60 });
-        await Atlas.sendMessage(m.from, { sticker: stickerBuffer2 }, { quoted: m });
+        await Apex.sendMessage(m.from, { sticker: stickerBuffer2 }, { quoted: m });
         break;
 
       case "gh":
@@ -259,7 +259,7 @@ export default {
         if (!text) {
           await doReact("❔");
           return m.reply(
-            `Please provide a valid *Github* username!\n\nExample: *${prefix}gh FantoX001*`,
+            `Please provide a valid *Github* username!\n\nExample: *${prefix}gh ydrachofs*`,
           );
         }
         await doReact("📊");
@@ -276,7 +276,7 @@ export default {
         const GhUserPP = GHuserInfo.avatar_url;
         let resText4 = `        *🏮 GitHub User Info 🏮*\n\n_🎀 Username:_ *${GHuserInfo.login}*\n_🧩 Name:_ *${GHuserInfo.name}*\n\n_🧣 Bio:_ *${GHuserInfo.bio}*\n\n_🍁 Total Followers:_ *${GHuserInfo.followers}*\n_🔖 Total Public Repos:_ *${GHuserInfo.public_repos}*\n_📌 Website:_ ${GHuserInfo.blog}\n`;
 
-        await Atlas.sendMessage(
+        await Apex.sendMessage(
           m.from,
           {
             image: { url: GhUserPP },
@@ -306,7 +306,7 @@ export default {
             return m.reply(`No wallpapers found for: *${text}*`);
           }
           const caption = `🖼️ *${picked.title || text}*\n_Type:_ ${picked.type || "Wallpaper"}\n\n_🧩 Powered by_ *${botName}*`;
-          await Atlas.sendMessage(m.from, { image: { url: imgUrl }, caption }, { quoted: m });
+          await Apex.sendMessage(m.from, { image: { url: imgUrl }, caption }, { quoted: m });
         } catch (err) {
           console.error("[ WALLPAPER ] Error:", err.message);
           await doReact("❌");
@@ -339,9 +339,9 @@ export default {
           const summary = extract.length > 800 ? extract.slice(0, 800) + "..." : extract;
           const caption = `📖 *${title}*\n\n${summary}\n\n🔗 ${content_urls?.desktop?.page || ""}`;
           if (thumbnail?.source) {
-            await Atlas.sendMessage(m.from, { image: { url: thumbnail.source }, caption }, { quoted: m });
+            await Apex.sendMessage(m.from, { image: { url: thumbnail.source }, caption }, { quoted: m });
           } else {
-            await Atlas.sendMessage(m.from, { text: caption }, { quoted: m });
+            await Apex.sendMessage(m.from, { text: caption }, { quoted: m });
           }
         } catch (err) {
           if (err.response?.status === 404) {

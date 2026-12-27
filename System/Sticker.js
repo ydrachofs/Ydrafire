@@ -11,7 +11,7 @@ let formatterPromise;
 function loadFormatter() {
   if (!formatterPromise) {
     formatterPromise = import("wa-sticker-formatter").catch((e) => {
-      console.log("[ ATLAS ] wa-sticker-formatter indisponivel, usando ffmpeg:", e.message.split("\n")[0]);
+      console.log("[ A.P.E.X ] wa-sticker-formatter indisponivel, usando ffmpeg:", e.message.split("\n")[0]);
       return null;
     });
   }
@@ -79,7 +79,7 @@ export async function makeSticker(input, opts = {}) {
       });
       return await sticker.toBuffer();
     } catch (e) {
-      console.log("[ ATLAS ] formatter falhou, fallback ffmpeg:", e.message.split("\n")[0]);
+      console.log("[ A.P.E.X ] formatter falhou, fallback ffmpeg:", e.message.split("\n")[0]);
     }
   }
   return ffmpegSticker(input, opts);

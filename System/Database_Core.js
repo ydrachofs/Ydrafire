@@ -1,5 +1,5 @@
 // Funcoes de banco do bot sobre a persistencia local em JSON
-// (System/LocalDB.js -> data/atlas-db.json). Sem MongoDB/URI/senha.
+// (System/LocalDB.js -> data/apex-db.json). Sem MongoDB/URI/senha.
 import { userData, groupData, systemData, pluginData } from "./LocalDB.js";
 
 // ─── In-Memory Cache ──────────────────────────────────────────────────────────

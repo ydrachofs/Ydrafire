@@ -15,21 +15,21 @@ export default class LocalAuth {
   }
 
   async init() {
-    console.log(`[ ATLAS ] Starting session: "${this.sessionId}" (local)`);
+    console.log(`[ A.P.E.X ] Starting session: "${this.sessionId}" (local)`);
     const localExists = await fs.promises
       .access(path.join(this.dir, "creds.json"))
       .then(() => true)
       .catch(() => false);
     console.log(
       localExists
-        ? `[ ATLAS ] [${this.sessionId}] Local session found ✓`
-        : `[ ATLAS ] [${this.sessionId}] No existing session found — QR scan required.`,
+        ? `[ A.P.E.X ] [${this.sessionId}] Local session found ✓`
+        : `[ A.P.E.X ] [${this.sessionId}] No existing session found — QR scan required.`,
     );
     await fs.promises.mkdir(this.dir, { recursive: true });
     const { state, saveCreds } = await useMultiFileAuthState(this.dir);
     const clearState = async () => {
       await fs.promises.rm(this.dir, { recursive: true, force: true });
-      console.log(`[ ATLAS ] Session cleared from local storage.`);
+      console.log(`[ A.P.E.X ] Session cleared from local storage.`);
     };
     return { state, saveCreds, clearState };
   }

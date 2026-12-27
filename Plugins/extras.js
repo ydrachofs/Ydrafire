@@ -1,5 +1,5 @@
 // Funcoes inspiradas na analise comparativa (agendamento, warn, enquete,
-// sorteio) implementadas do zero para a API de plugins do Atlas.
+// sorteio) implementadas do zero para a API de plugins do Apex.
 // Nenhum codigo de terceiros foi copiado.
 import fs from "fs";
 import path from "path";
@@ -32,12 +32,12 @@ export default {
   uniquecommands: ["lembrete", "warn", "enquete", "sorteio", "hora"],
   description: "Lembrete, advertencias, enquete, sorteio e hora",
   start: async (
-    Atlas,
+    Apex,
     m,
     { inputCMD, text, args, prefix, doReact, isAdmin, isCreator, mentionedJid, participants },
   ) => {
     const reply = (t, extra = {}) =>
-      Atlas.sendMessage(m.from, { text: t, ...extra }, { quoted: m });
+      Apex.sendMessage(m.from, { text: t, ...extra }, { quoted: m });
 
     switch (inputCMD) {
       case "hora": {
@@ -59,7 +59,7 @@ export default {
         await reply(`⏰ Lembrete em ${minutos} min: ${msg}`);
         const t = setTimeout(() => {
           timers.delete(t);
-          Atlas.sendMessage(m.from, {
+          Apex.sendMessage(m.from, {
             text: `⏰ Lembrete: ${msg}`,
             mentions: m.sender ? [m.sender] : [],
           }).catch(() => {});
@@ -105,7 +105,7 @@ export default {
           return reply(`Uso: ${prefix}enquete Pergunta? | opção1 | opção2`);
         }
         const [pergunta, ...opcoes] = partes;
-        return Atlas.sendMessage(m.from, {
+        return Apex.sendMessage(m.from, {
           poll: {
             name: pergunta.slice(0, 200),
             values: opcoes.slice(0, 12).map((o) => o.slice(0, 100)),

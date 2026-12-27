@@ -36,7 +36,7 @@ let botPicCache;
 function getBotPic() {
   if (botPicCache !== undefined) return botPicCache;
   try {
-    botPicCache = fs.readFileSync("./Assets/Atlas.jpg");
+    botPicCache = fs.readFileSync("./Assets/apex.jpg");
   } catch {
     botPicCache = null;
   }
@@ -71,7 +71,7 @@ export default {
   uniquecommands: ["script", "support", "help", "alive", "restart", "base"],
   description: "All system commands",
   start: async (
-    Atlas,
+    Apex,
     m,
     {
       pushName,
@@ -189,7 +189,7 @@ export default {
           ].filter(Boolean);
 
           const parts = [
-            `⚡ *Atlas — System Status*`,
+            `⚡ *A.P.E.X — System Status*`,
             `👑 *Creator :* A.P.E.X`,
             ``,
             `👤 *User :* ${pushName}`,
@@ -206,7 +206,7 @@ export default {
               : []),
           ];
 
-          await Atlas.sendMessage(
+          await Apex.sendMessage(
             m.from,
             { image: pic, caption: parts.join("\n") },
             { quoted: m },
@@ -234,14 +234,14 @@ export default {
         )} MB\n*📅 Last Updated:* ${repo.updated_at}\n\n*🔗 Repo Link:* ${
           repo.html_url
         }\n\n❝ Dont forget to give a Star ⭐ to the repo. It's made with restless hardwork by *A.P.E.X*. ❞\n\n*©️ A.P.E.X- ${new Date().getFullYear()}*`;
-        Atlas.sendMessage(m.from, { image: pic, caption: txt }, { quoted: m });
+        Apex.sendMessage(m.from, { image: pic, caption: txt }, { quoted: m });
         break;
 
       case "support":
       case "supportgc":
         await doReact("🔰");
-        let txt2 = `              🧣 *Support Group* 🧣\n\n*${botName}* is an open source project, and we are always happy to help you.\n\n*Link:* ${suppL}\n\n*Note:* Please don't spam in the group, and don't message *Admins directly* without permission. Ask for help inside *Group*.\n\n*Thanks for using Atlas — by A.P.E.X.*`;
-        Atlas.sendMessage(m.from, { image: pic, caption: txt2 }, { quoted: m });
+        let txt2 = `              🧣 *Support Group* 🧣\n\n*${botName}* is an open source project, and we are always happy to help you.\n\n*Link:* ${suppL}\n\n*Note:* Please don't spam in the group, and don't message *Admins directly* without permission. Ask for help inside *Group*.\n\n*Thanks for using A.P.E.X — by A.P.E.X.*`;
+        Apex.sendMessage(m.from, { image: pic, caption: txt2 }, { quoted: m });
         break;
 
       case "help":
@@ -251,7 +251,7 @@ export default {
       case "menucat": {
         const menuT0 = Date.now();
         await doReact("☃️").catch(() => {});
-        Atlas.sendPresenceUpdate("composing", m.from).catch(() => {});
+        Apex.sendPresenceUpdate("composing", m.from).catch(() => {});
         async function readUniqueCommands(dirPath) {
           const allCommands = [];
 
@@ -393,7 +393,7 @@ export default {
               throw new Error("video do menu ainda nao em cache");
             }
             await withTimeout(
-              Atlas.sendMessage(
+              Apex.sendMessage(
                 m.from,
                 { video: videoBuf, gifPlayback: true, caption: helpText },
                 { quoted: m },
@@ -402,8 +402,8 @@ export default {
               "menu video",
             );
           } catch (e) {
-            console.error("[ ATLAS ] Menu com video falhou, enviando texto:", e.message);
-            await Atlas.sendMessage(m.from, { text: helpText }, { quoted: m });
+            console.error("[ A.P.E.X ] Menu com video falhou, enviando texto:", e.message);
+            await Apex.sendMessage(m.from, { text: helpText }, { quoted: m });
           }
         };
 
@@ -418,7 +418,7 @@ export default {
             (c) => c.file === String(args[0] || "").toLowerCase(),
           );
           if (!cat) {
-            await Atlas.sendMessage(
+            await Apex.sendMessage(
               m.from,
               { text: `Categoria nao encontrada. Use *${prefix}menu*.` },
               { quoted: m },
@@ -426,7 +426,7 @@ export default {
             break;
           }
           try {
-            await sendInteractive(Atlas, m.from, {
+            await sendInteractive(Apex, m.from, {
               headerTitle: `${cat.icon} ${cat.label}`,
               headerImage: pic,
               body: [
@@ -448,8 +448,8 @@ export default {
               quoted: m,
             });
           } catch (e) {
-            console.error("[ ATLAS ] Menu interativo (categoria) falhou, texto:", e.message);
-            await Atlas.sendMessage(
+            console.error("[ A.P.E.X ] Menu interativo (categoria) falhou, texto:", e.message);
+            await Apex.sendMessage(
               m.from,
               {
                 text: `${cat.icon} *${cat.label}*\n\n${cat.commands.map((c) => `${prefix}${c}`).join(", ")}`,
@@ -464,7 +464,7 @@ export default {
           // Menu principal interativo: botao "Menu completo" abre a
           // lista de categorias (igual aos outros bots).
           try {
-            await sendInteractive(Atlas, m.from, {
+            await sendInteractive(Apex, m.from, {
               headerTitle: `📂 MENU PRINCIPAL`,
               headerImage: pic,
               body: [
@@ -491,16 +491,16 @@ export default {
               quoted: m,
             });
             console.log(
-              `[ ATLAS ] /${inputCMD} interativo concluido em ${Date.now() - menuT0}ms`,
+              `[ A.P.E.X ] /${inputCMD} interativo concluido em ${Date.now() - menuT0}ms`,
             );
             break;
           } catch (e) {
-            console.error("[ ATLAS ] Menu interativo falhou, fallback texto/video:", e.message);
+            console.error("[ A.P.E.X ] Menu interativo falhou, fallback texto/video:", e.message);
           }
         }
         await sendTextMenu();
         console.log(
-          `[ ATLAS ] /${inputCMD} concluido em ${Date.now() - menuT0}ms`,
+          `[ A.P.E.X ] /${inputCMD} concluido em ${Date.now() - menuT0}ms`,
         );
         break;
       }
@@ -509,21 +509,21 @@ export default {
         // So dono: zip do codigo (sem .env/sessao/dados) no WhatsApp.
         if (!isCreator) {
           await doReact("❌");
-          return Atlas.sendMessage(m.from, { text: "So o *dono* pode usar /base." }, { quoted: m });
+          return Apex.sendMessage(m.from, { text: "So o *dono* pode usar /base." }, { quoted: m });
         }
         await doReact("📦");
         try {
           const { zip, files } = makeBaseZip(process.cwd());
           const stamp = new Date().toISOString().slice(0, 10);
-          await Atlas.sendMessage(m.from, {
+          await Apex.sendMessage(m.from, {
             document: zip,
             mimetype: "application/zip",
-            fileName: `atlas-base-${stamp}.zip`,
+            fileName: `apex-base-${stamp}.zip`,
             caption: `📦 *Base do bot* — ${files.length} arquivos, ${(zip.length / 1024 / 1024).toFixed(2)} MB\nSem .env, sessao, dados nem node_modules.`,
           }, { quoted: m });
         } catch (e) {
           await doReact("❌");
-          await Atlas.sendMessage(m.from, { text: `Erro ao gerar a base: ${e.message}` }, { quoted: m });
+          await Apex.sendMessage(m.from, { text: `Erro ao gerar a base: ${e.message}` }, { quoted: m });
         }
         break;
       }
@@ -532,14 +532,14 @@ export default {
       case "restart": {
         if (!isCreator) {
           await doReact("❌");
-          return Atlas.sendMessage(
+          return Apex.sendMessage(
             m.from,
             { text: `Only *Owners* can restart the bot !` },
             { quoted: m },
           );
         }
         await doReact("🔄");
-        await Atlas.sendMessage(
+        await Apex.sendMessage(
           m.from,
           {
             text: `♻️ *Restarting bot...*\n\nBot will be back online shortly !`,
@@ -555,7 +555,7 @@ export default {
             process.exit(0);
           } else {
             const { spawn } = await import("child_process");
-            const logPath = path.join(process.cwd(), "atlas.log");
+            const logPath = path.join(process.cwd(), "apex.log");
             const logFd = fs.openSync(logPath, "a");
             const child = spawn(
               process.execPath,

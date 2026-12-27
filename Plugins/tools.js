@@ -30,7 +30,7 @@ export default {
   description: "Various handy tool commands",
 
   start: async (
-    Atlas,
+    Apex,
     m,
     { inputCMD, text, quoted, mime, doReact, prefix, isCreator, isintegrated },
   ) => {
@@ -48,7 +48,7 @@ export default {
           }
 
           if (doReact) await doReact("⏳");
-          const imgBuffer = await Atlas.downloadMediaMessage(target);
+          const imgBuffer = await Apex.downloadMediaMessage(target);
 
           const form = new FormData();
           const isWebp = mimeType.includes("webp");
@@ -77,12 +77,12 @@ export default {
 
           const buffer = await getBuffer(res.data.result_url);
 
-          await Atlas.sendMessage(
+          await Apex.sendMessage(
             m.from,
             {
               image: buffer,
               caption:
-                "✨ *Atlas-MD HD Upscale*\n\nImage enhanced successfully.",
+                "✨ *A.P.E.X Bot HD Upscale*\n\nImage enhanced successfully.",
             },
             { quoted: m },
           );
@@ -100,7 +100,7 @@ export default {
       case "calculate":
         if (!text) {
           if (doReact) await doReact("❔");
-          return Atlas.sendMessage(
+          return Apex.sendMessage(
             m.from,
             { text: `Example: ${prefix}calc 2+2` },
             { quoted: m },
@@ -112,14 +112,14 @@ export default {
           const result = Function("return (" + text + ")")();
 
           if (doReact) await doReact("🧮");
-          await Atlas.sendMessage(
+          await Apex.sendMessage(
             m.from,
             { text: `🧮 Result\n\n${text} = ${result}` },
             { quoted: m },
           );
         } catch {
           if (doReact) await doReact("❌");
-          await Atlas.sendMessage(
+          await Apex.sendMessage(
             m.from,
             { text: "❌ Invalid expression" },
             { quoted: m },
@@ -199,7 +199,7 @@ export default {
                     const mainfile = fs.readFileSync(
                       `./System/Cache/${hostname}.html`,
                     );
-                    Atlas.sendMessage(
+                    Apex.sendMessage(
                       m.from,
                       {
                         document: mainfile,
@@ -255,7 +255,7 @@ export default {
                     const mainfile = fs.readFileSync(
                       `./System/Cache/${hostname}.txt`,
                     );
-                    Atlas.sendMessage(
+                    Apex.sendMessage(
                       m.from,
                       {
                         document: mainfile,
@@ -287,7 +287,7 @@ export default {
       case "tinyurl":
         if (!text) {
           await doReact("❔");
-          return Atlas.sendMessage(
+          return Apex.sendMessage(
             m.from,
             { text: `❌ Example: *${prefix}shorturl https://google.com*` },
             { quoted: m },
@@ -306,7 +306,7 @@ export default {
           );
           const short = await resShort.text();
 
-          await Atlas.sendMessage(
+          await Apex.sendMessage(
             m.from,
             {
               text: `🔗 *Short URL Generated*\n\n*Original:* ${urlToShorten}\n\n*Short:* ${short}`,
@@ -315,7 +315,7 @@ export default {
           );
         } catch {
           await doReact("❌");
-          await Atlas.sendMessage(
+          await Apex.sendMessage(
             m.from,
             { text: "❌ Failed to shorten url" },
             { quoted: m },

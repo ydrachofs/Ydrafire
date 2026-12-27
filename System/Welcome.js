@@ -1,8 +1,8 @@
 import { checkWelcome } from "./Database_Core.js";
 
-export default async (Atlas, anu) => {
+export default async (Apex, anu) => {
   try {
-    const metadata = await Atlas.groupMetadata(anu.id);
+    const metadata = await Apex.groupMetadata(anu.id);
     const participants = anu.participants;
     let desc = metadata.desc;
     if (desc == undefined) desc = "No Description";
@@ -12,7 +12,7 @@ export default async (Atlas, anu) => {
       const num = typeof numEntry === "string" ? numEntry : numEntry.id;
       let ppuser;
       try {
-        ppuser = await Atlas.profilePictureUrl(num, "image");
+        ppuser = await Apex.profilePictureUrl(num, "image");
       } catch {
         ppuser = "https://i.imgur.com/MClOeqe.jpeg";
       }
@@ -21,7 +21,7 @@ export default async (Atlas, anu) => {
         const WELstatus = await checkWelcome(anu.id);
         const WAuserName = num;
 
-        const Atlastext = `
+        const welcomeText = `
 Hello @${WAuserName.split("@")[0]} Senpai,
 
 Welcome to *${metadata.subject}*.
@@ -33,9 +33,9 @@ ${desc}
 *Thank You.*
   `;
         if (WELstatus) {
-          await Atlas.sendMessage(anu.id, {
+          await Apex.sendMessage(anu.id, {
             image: { url: ppuser },
-            caption: Atlastext,
+            caption: welcomeText,
             mentions: [num],
           });
         }
@@ -43,13 +43,13 @@ ${desc}
         const WELstatus = await checkWelcome(anu.id);
         const WAuserName = num;
 
-        const Atlastext = `
+        const welcomeText = `
   @${WAuserName.split("@")[0]} Senpai left the group.
   `;
         if (WELstatus) {
-          await Atlas.sendMessage(anu.id, {
+          await Apex.sendMessage(anu.id, {
             image: { url: ppuser },
-            caption: Atlastext,
+            caption: welcomeText,
             mentions: [num],
           });
         }

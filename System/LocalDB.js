@@ -1,6 +1,6 @@
 // Persistencia local em JSON (sem MongoDB, sem URI/senha).
 // Guarda configs de grupo, bans, mods, personagem/modo do bot e plugins
-// instalados num unico arquivo no aparelho: data/atlas-db.json
+// instalados num unico arquivo no aparelho: data/apex-db.json
 // (sobrescreva o caminho com LOCAL_DB_PATH no .env, se quiser).
 // Escrita atomica (tmp + rename) e serializada: queda de energia no meio
 // da gravacao nao corrompe o banco; arquivo corrompido vira .bak e o bot
@@ -12,7 +12,12 @@ import { fileURLToPath } from "url";
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const DB_PATH = process.env.LOCAL_DB_PATH
   ? path.resolve(process.env.LOCAL_DB_PATH)
-  : path.join(__dirname, "..", "data", "atlas-db.json");
+  : path.join(__dirname, "..", "data", "apex-db.json");
+// Migracao rebrand: banco antigo (atlas-db.json) vira apex-db.json sem perder configs
+if (!process.env.LOCAL_DB_PATH && !fs.existsSync(DB_PATH)) {
+  const legacy = path.join(__dirname, "..", "data", "atlas-db.json");
+  try { if (fs.existsSync(legacy)) fs.renameSync(legacy, DB_PATH); } catch {}
+}
 
 const DEFAULTS = {
   users: { ban: false, addedMods: false },
@@ -48,7 +53,7 @@ function loadDb() {
       try {
         fs.renameSync(DB_PATH, `${DB_PATH}.bak-${Date.now()}`);
         console.error(
-          `[ ATLAS ] Banco local ilegivel (${err.message}); copia .bak guardada, recomecando limpo.`,
+          `[ A.P.E.X ] Banco local ilegivel (${err.message}); copia .bak guardada, recomecando limpo.`,
         );
       } catch {}
     }
@@ -69,7 +74,7 @@ function persist() {
   });
   // Erro de escrita nao derruba o bot; a proxima mutacao tenta de novo.
   return writeQueue.catch((err) =>
-    console.error(`[ ATLAS ] Erro ao salvar banco local: ${err.message}`),
+    console.error(`[ A.P.E.X ] Erro ao salvar banco local: ${err.message}`),
   );
 }
 
@@ -97,7 +102,7 @@ function project(doc, projection) {
   return out;
 }
 
-// Modelo compativel com o subconjunto do Mongoose que o Atlas usa:
+// Modelo compativel com o subconjunto do Mongoose que o bot usa:
 // findOne / find / create / findOneAndUpdate / deleteOne / new + save().
 function makeModel(collection, keyField) {
   const rows = () => db[collection];

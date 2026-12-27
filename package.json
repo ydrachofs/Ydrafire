@@ -1,7 +1,7 @@
 {
-  "name": "muse-whatsapp-bot",
+  "name": "apex-whatsapp-bot",
   "version": "4.1.0",
-  "description": "Bot de WhatsApp da Muse (base Atlas-MD, MIT) adaptado p/ Termux — prefixo /",
+  "description": "A.P.E.X Bot de WhatsApp p/ Termux — prefixo / (criador: A.P.E.X)",
   "type": "module",
   "main": "index.js",
   "scripts": {

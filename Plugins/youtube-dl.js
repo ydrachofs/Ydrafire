@@ -26,8 +26,8 @@ export default {
   uniquecommands: ["play", "mp3", "mp4"],
   description: "Advanced YouTube system (API based)",
 
-  start: async (Atlas, m, { inputCMD, text, doReact, prefix }) => {
-    const botName = global.botName || "ATLAS";
+  start: async (Apex, m, { inputCMD, text, doReact, prefix }) => {
+    const botName = global.botName || "A.P.E.X";
     let query = text?.trim();
 
     if (!query && m.quoted?.text) {
@@ -65,7 +65,7 @@ export default {
 
             videoUrl = search.data.result[0].link;
 
-            await Atlas.sendMessage(
+            await Apex.sendMessage(
               m.from,
               {
                 image: { url: search.data.result[0].imageUrl },
@@ -82,7 +82,7 @@ export default {
 
           if (!videoData.status || !videoData.result?.download_url) throw new Error(videoData.message || "API de vídeo falhou");
 
-          await Atlas.sendMessage(
+          await Apex.sendMessage(
             m.from,
             {
               video: { url: videoData.result.download_url },
@@ -118,7 +118,7 @@ export default {
             mp3: audioMp3,
           } = audioData.result;
 
-          await Atlas.sendMessage(
+          await Apex.sendMessage(
             m.from,
             {
               audio: { url: audioMp3 },
@@ -156,7 +156,7 @@ export default {
             mp3: playMp3,
           } = playData.result;
 
-          await Atlas.sendMessage(
+          await Apex.sendMessage(
             m.from,
             {
               image: { url: playThumbnail },
@@ -168,7 +168,7 @@ export default {
             { quoted: m },
           );
 
-          await Atlas.sendMessage(
+          await Apex.sendMessage(
             m.from,
             {
               audio: { url: playMp3 },

@@ -31,7 +31,7 @@ export default {
   ],
   description: "All Sticker formatting Commands",
   start: async (
-    Atlas,
+    Apex,
     m,
     {
       inputCMD,
@@ -60,20 +60,20 @@ export default {
           await doReact("🔖");
           let mediaMess = await quoted.download();
           const stickerBuffer = await makeSticker(mediaMess, { pack: packname, author: pushName, type: "full", quality: 70 });
-          Atlas.sendMessage(m.from, { sticker: stickerBuffer }, { quoted: m });
+          Apex.sendMessage(m.from, { sticker: stickerBuffer }, { quoted: m });
         } else if (/video/.test(mime)) {
           await doReact("🔖");
           let mediaMess = await quoted.download();
           if ((quoted.msg || quoted).seconds > 15) {
             await doReact("❌");
-            return Atlas.sendMessage(
+            return Apex.sendMessage(
               m.from,
               { text: "Please send video less than 15 seconds." },
               { quoted: m }
             );
           }
           const stickerBuffer2 = await makeSticker(mediaMess, { pack: packname, author: pushName, type: "full", quality: 70 });
-          Atlas.sendMessage(m.from, { sticker: stickerBuffer2 }, { quoted: m });
+          Apex.sendMessage(m.from, { sticker: stickerBuffer2 }, { quoted: m });
         } else {
           await doReact("❌");
           m.reply(
@@ -103,7 +103,7 @@ export default {
         if (/webp/.test(mime)) {
           let mediaMess = await quoted.download();
           const stickerBuffer = await makeSticker(mediaMess, { pack: packName, author: authorName, type: "full", quality: 70 });
-          Atlas.sendMessage(m.from, { sticker: stickerBuffer }, { quoted: m });
+          Apex.sendMessage(m.from, { sticker: stickerBuffer }, { quoted: m });
         } else {
           await doReact("❌");
           m.reply(
@@ -119,7 +119,7 @@ export default {
           await doReact("🃏");
           let mediaMess = await quoted.download();
           const stickerBuffer = await makeSticker(mediaMess, { pack: packname, author: pushName, type: "crop", quality: 70 });
-          Atlas.sendMessage(m.from, { sticker: stickerBuffer }, { quoted: m });
+          Apex.sendMessage(m.from, { sticker: stickerBuffer }, { quoted: m });
         } else if (/video/.test(mime)) {
           await doReact("🃏");
           let mediaMess = await quoted.download();
@@ -128,7 +128,7 @@ export default {
             return m.reply("Please send video less than 15 seconds.");
           }
           const stickerBuffer2 = await makeSticker(mediaMess, { pack: packname, author: pushName, type: "crop", quality: 70 });
-          Atlas.sendMessage(m.from, { sticker: stickerBuffer2 }, { quoted: m });
+          Apex.sendMessage(m.from, { sticker: stickerBuffer2 }, { quoted: m });
         } else {
           await doReact("❌");
           m.reply(
@@ -147,12 +147,12 @@ export default {
             );
           }
           await doReact("📮");
-          const media = await Atlas.downloadAndSaveMediaMessage(quoted);
+          const media = await Apex.downloadAndSaveMediaMessage(quoted);
           const mem = await TelegraPh(media);
           const meme = `https://api.memegen.link/images/custom/-/${text}.png?background=${mem}`;
 
           const stickerBuffer2 = await makeSticker(meme, { pack: packname, author: pushName, type: "full", quality: 70 });
-          await Atlas.sendMessage(
+          await Apex.sendMessage(
             m.from,
             { sticker: stickerBuffer2 },
             { quoted: m }
@@ -171,20 +171,20 @@ export default {
         if (!text && !m.quoted) {
           await doReact("❔");
           return m.reply(
-            `Please provide a text (Type or mention a message) !\n\nExample: ${prefix}q Atlas MD is OP`
+            `Please provide a text (Type or mention a message) !\n\nExample: ${prefix}q A.P.E.X Bot is OP`
           );
         }
 
         let userPfp;
         if (m.quoted) {
           try {
-            userPfp = await Atlas.profilePictureUrl(m.quoted.sender, "image");
+            userPfp = await Apex.profilePictureUrl(m.quoted.sender, "image");
           } catch (e) {
             userPfp = botImage3;
           }
         } else {
           try {
-            userPfp = await Atlas.profilePictureUrl(m.sender, "image");
+            userPfp = await Apex.profilePictureUrl(m.sender, "image");
           } catch (e) {
             userPfp = botImage3;
           }
@@ -233,7 +233,7 @@ export default {
         );
 
         const stickerBuffer2 = await makeSticker("quote.png", { pack: packname, author: pushName, type: "full", quality: 70 });
-        await Atlas.sendMessage(
+        await Apex.sendMessage(
           m.from,
           { sticker: stickerBuffer2 },
           { quoted: m }
@@ -271,7 +271,7 @@ export default {
         await fs.promises.writeFile("emoji.png", stcBuff);
 
         const stickerBuffer = await makeSticker("emoji.png", { pack: packname, author: pushName, type: "full", quality: 70 });
-        await Atlas.sendMessage(
+        await Apex.sendMessage(
           m.from,
           { sticker: stickerBuffer },
           { quoted: m }

@@ -43,7 +43,7 @@ global.sessionId = stripEnv(process.env.SESSION_ID, "ok");
 // Prefixo fixo "/": .env antigo do bot anterior tinha PREFIX=! e fazia
 // /menu (e todo comando com /) ser ignorado em silencio. "!" e de outro bot.
 global.prefa = "/";
-global.packname = stripEnv(process.env.PACKNAME, `Atlas Bot`);
+global.packname = /atlas/i.test(process.env.PACKNAME || "") ? "A.P.E.X Bot" : stripEnv(process.env.PACKNAME, `A.P.E.X Bot`); // rebrand: ignora PACKNAME antigo
 // Criador fixo nos textos/figurinhas: A.P.E.X (ignora AUTHOR antigo do .env)
 global.author = "by: A.P.E.X";
 global.port = stripEnv(process.env.PORT, "10000");

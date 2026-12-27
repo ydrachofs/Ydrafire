@@ -5,14 +5,14 @@ if pgrep -f "node index.js" > /dev/null; then echo "Bot ja esta rodando."; exit 
 termux-wake-lock 2>/dev/null || true
 [ -f .env ] || cp .env.example .env
 chmod 600 .env 2>/dev/null || true
-# .env antigo tinha PREFIX=! (bot anterior): forca o prefixo "/" do Atlas
+# .env antigo tinha PREFIX=! (bot anterior): forca o prefixo "/" do A.P.E.X
 if grep -q '^PREFIX=' .env; then
   sed -i 's|^PREFIX=.*|PREFIX=/|' .env
 else
   echo 'PREFIX=/' >> .env
 fi
 # imagens levadas em base64 (repo so aceita texto)
-[ -f Assets/Atlas.jpg ] || base64 -d Assets/Atlas.jpg.b64 > Assets/Atlas.jpg 2>/dev/null
+[ -f Assets/apex.jpg ] || { [ -f Assets/Atlas.jpg ] && cp Assets/Atlas.jpg Assets/apex.jpg || base64 -d Assets/Atlas.jpg.b64 > Assets/apex.jpg 2>/dev/null; }
 [ -f Frontend/TA.png ] || base64 -d Frontend/TA.png.b64 > Frontend/TA.png 2>/dev/null
 
 [ -d node_modules/@whiskeysockets/baileys ] || npm install --allow-git=all

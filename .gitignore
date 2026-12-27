@@ -12,12 +12,12 @@ readmes
 package-lock.json
 ExtraPlugins
 ExtraPlugins_
-atlas.log
-atlas.pid
+apex.log
+apex.pid
 CONTEXT.md
 
 .env
-Assets/Atlas.jpg
+Assets/apex.jpg
 Frontend/TA.png
 System/session/
 data/

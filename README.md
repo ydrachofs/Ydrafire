@@ -1,11 +1,11 @@
-# Muse Bot (base Atlas-MD)
+# A.P.E.X Bot
 
-Bot de WhatsApp do Ikaro, rodando no Termux. Base: [Atlas-MD](https://github.com/FantoX/Atlas-MD) (MIT, ver `LICENSE` e `README-ATLAS.md`), adaptado:
+Bot de WhatsApp do Ikaro (A.P.E.X), rodando no Termux. Codigo sob licenca MIT (ver `LICENSE`); README original da base preservado em `README-ATLAS.md` por atribuicao.
 
 - Prefixo `/` (ex.: `/menu`, `/help`, `/ping`)
 - Dono: Ikaro (sem os numeros "integrados" do autor original)
 - `/calc` sem eval aberto; chave Tenor do autor removida
-- Persistencia 100% local em JSON (`data/atlas-db.json`, escrita atomica): configs de grupo (antilink, welcome, chatbot, nsfw, antidelete), bans, mods, personagem/modo do bot e plugins instalados sobrevivem a reinicio, sem MongoDB, sem URI e sem senha. Sessao do WhatsApp tambem local (`System/session/`).
+- Persistencia 100% local em JSON (`data/apex-db.json`, escrita atomica): configs de grupo (antilink, welcome, chatbot, nsfw, antidelete), bans, mods, personagem/modo do bot e plugins instalados sobrevivem a reinicio, sem MongoDB, sem URI e sem senha. Sessao do WhatsApp tambem local (`System/session/`).
 - Imagens em `.b64`, decodificadas pelo `start.sh` (o repo so aceita texto no push).
 
 ## Rodar no Termux

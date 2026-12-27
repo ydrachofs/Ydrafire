@@ -70,9 +70,9 @@ export function removalCandidates(target, participants = [], lidMap = global.lid
   return { participant, candidates: [...new Set(ordered)] };
 }
 
-async function freshMetadata(Atlas, groupJid, fallback) {
+async function freshMetadata(Apex, groupJid, fallback) {
   try {
-    const metadata = await Atlas.groupMetadata(groupJid);
+    const metadata = await Apex.groupMetadata(groupJid);
     if (metadata?.participants) return metadata;
   } catch {}
   return fallback || {};
@@ -80,12 +80,12 @@ async function freshMetadata(Atlas, groupJid, fallback) {
 
 // Resolve alvo contra metadata fresco (cache do Core pode estar velho).
 export async function resolveGroupParticipant(
-  Atlas,
+  Apex,
   groupJid,
   target,
   fallbackParticipants = [],
 ) {
-  const metadata = await freshMetadata(Atlas, groupJid, {
+  const metadata = await freshMetadata(Apex, groupJid, {
     participants: fallbackParticipants,
   });
   const participants = metadata.participants || fallbackParticipants || [];
@@ -102,18 +102,18 @@ export async function resolveGroupParticipant(
 // Remove de verdade e so retorna removed:true com status 200 do
 // WhatsApp (ou participante ja ausente na conferencia final).
 export async function removeFromGroup(
-  Atlas,
+  Apex,
   groupJid,
   target,
   fallbackParticipants = [],
 ) {
   const { participants, participant, ids, candidates } =
-    await resolveGroupParticipant(Atlas, groupJid, target, fallbackParticipants);
+    await resolveGroupParticipant(Apex, groupJid, target, fallbackParticipants);
 
   const attempts = [];
   for (const candidate of candidates) {
     try {
-      const result = await Atlas.groupParticipantsUpdate(
+      const result = await Apex.groupParticipantsUpdate(
         groupJid,
         [candidate],
         "remove",
@@ -125,7 +125,7 @@ export async function removeFromGroup(
         // Conferencia: metadata fresco nao pode mais conter a pessoa.
         let verified = null;
         try {
-          const after = await Atlas.groupMetadata(groupJid);
+          const after = await Apex.groupMetadata(groupJid);
           verified = !findParticipant(target, after?.participants || []);
           // ids do participante removido tambem nao podem sobrar.
           if (verified && participant) {

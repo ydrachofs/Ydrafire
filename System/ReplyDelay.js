@@ -15,7 +15,7 @@ export function scheduleReply(fn, { random = Math.random, setTimeoutFn = setTime
   const timer = setTimeoutFn(() => {
     Promise.resolve()
       .then(fn)
-      .catch((e) => console.error("[ ATLAS ] Erro no comando:", e));
+      .catch((e) => console.error("[ A.P.E.X ] Erro no comando:", e));
   }, ms);
   timer?.unref?.();
   return ms;

@@ -7,7 +7,7 @@ export default {
   uniquecommands: ["tiktok", "ttdl", "tt"],
   description: "TikTok Downloader + Search",
 
-  start: async (Atlas, m, { text, prefix, doReact }) => {
+  start: async (Apex, m, { text, prefix, doReact }) => {
     try {
       const input = text || m.quoted?.text;
 
@@ -53,7 +53,7 @@ Example:
 🔁 *Shares:* ${formatNumber(data.share_count)}
 👤 *Uploader:* ${data.author?.nickname || data.author?.unique_id || "-"}`;
         if (data.images && data.images.length > 0) {
-          await Atlas.sendMessage(
+          await Apex.sendMessage(
             m.from,
             { text: caption },
             { quoted: m }
@@ -63,7 +63,7 @@ Example:
             const imgRes = await F(img);
             const imgBuffer = Buffer.from(await imgRes.arrayBuffer());
 
-            await Atlas.sendMessage(
+            await Apex.sendMessage(
               m.from,
               { image: imgBuffer },
               { quoted: m }
@@ -76,7 +76,7 @@ Example:
             ? data.play
             : "https://www.tikwm.com" + data.play;
 
-          await Atlas.sendMessage(
+          await Apex.sendMessage(
             m.from,
             { video: { url: videoUrl }, mimetype: "video/mp4", caption },
             { quoted: m }
@@ -88,7 +88,7 @@ Example:
             const audioRes = await F(data.music_info.play);
             const audioBuffer = Buffer.from(await audioRes.arrayBuffer());
 
-            await Atlas.sendMessage(
+            await Apex.sendMessage(
               m.from,
               {
                 audio: audioBuffer,
@@ -131,7 +131,7 @@ Example:
           video.author?.nickname || video.author?.unique_id || "-"
         }`;
 
-        await Atlas.sendMessage(
+        await Apex.sendMessage(
           m.from,
           { video: { url: videoUrl }, mimetype: "video/mp4", caption },
           { quoted: m }

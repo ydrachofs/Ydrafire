@@ -26,15 +26,15 @@ import { dirname } from "path";
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = dirname(__filename);
 
-fs.writeFileSync(path.join(__dirname, "atlas.pid"), process.pid.toString());
+fs.writeFileSync(path.join(__dirname, "apex.pid"), process.pid.toString());
 
 // Map of noise prefixes → clean replacement line printed to stdout once per event
 const _BAILEYS_NOISE_MAP = {
   "Failed to decrypt message with any known session":
-    "[ ATLAS ] Signal: failed to decrypt (session key mismatch — skipped)",
-  "Session error:": "[ ATLAS ] Signal: session error (Bad MAC — skipped)",
+    "[ A.P.E.X ] Signal: failed to decrypt (session key mismatch — skipped)",
+  "Session error:": "[ A.P.E.X ] Signal: session error (Bad MAC — skipped)",
   "Closing open session in favor of incoming prekey bundle":
-    "[ ATLAS ] Signal: rotating session (new prekey bundle received)",
+    "[ A.P.E.X ] Signal: rotating session (new prekey bundle received)",
   "Closing session:": null, // suppress entirely — too verbose (raw key dump)
   "Opening session:": null,
 };
@@ -184,7 +184,7 @@ const store = {
       _lidLogTimer = setTimeout(() => {
         if (global.lidToJidMap.size > 0)
           _origLog(
-            `[ ATLAS ] LID map ready: ${global.lidToJidMap.size / 2} contact(s) mapped`,
+            `[ A.P.E.X ] LID map ready: ${global.lidToJidMap.size / 2} contact(s) mapped`,
           );
       }, 300);
     });
@@ -234,10 +234,10 @@ const store = {
   loadMessage: async (jid, id) => store.messages[jid]?.[id],
 };
 
-// Atlas Server configuration
+// A.P.E.X Server configuration
 let QR_GENERATE = "invalid";
 let status = "initializing";
-let AtlasSocket = null; // module-level reference for pairing API
+let ApexSocket = null; // module-level reference for pairing API
 let clearAuthState = null;
 let startPromise = null;
 let restartTimer = null;
@@ -270,7 +270,7 @@ const RECONNECT_MAX_DELAY_MS = 60_000;
 const STABLE_CONNECTION_MS = 300_000;
 
 const isCurrentSocket = (socket, generation) =>
-  AtlasSocket === socket && activeSocketGeneration === generation;
+  ApexSocket === socket && activeSocketGeneration === generation;
 
 const clearStableConnectionTimer = () => {
   if (stableConnectionTimer) {
@@ -284,17 +284,17 @@ const markConnectionStableLater = (socket, generation) => {
   stableConnectionTimer = setTimeout(() => {
     if (isCurrentSocket(socket, generation) && status === "open") {
       reconnectAttempt = 0;
-      console.log(chalk.green(`[ ATLAS ] Connection stable - backoff reset`));
+      console.log(chalk.green(`[ A.P.E.X ] Connection stable - backoff reset`));
     }
   }, STABLE_CONNECTION_MS);
   stableConnectionTimer.unref?.();
 };
 
 const closeActiveSocket = async (reason) => {
-  const socket = AtlasSocket;
+  const socket = ApexSocket;
   if (!socket) return;
 
-  AtlasSocket = null;
+  ApexSocket = null;
   activeSocketGeneration = 0;
   socketStartedAt = 0;
   healthProbeFailures = 0;
@@ -316,7 +316,7 @@ const closeActiveSocket = async (reason) => {
     if (!closedCleanly) {
       console.log(
         chalk.yellow(
-          `[ ATLAS ] Socket close timed out - forcing WebSocket termination`,
+          `[ A.P.E.X ] Socket close timed out - forcing WebSocket termination`,
         ),
       );
       socket.ws?.socket?.terminate?.();
@@ -327,7 +327,7 @@ const closeActiveSocket = async (reason) => {
     }
   } catch (err) {
     console.error(
-      chalk.redBright(`[ ATLAS ] Socket cleanup error: ${err.message}`),
+      chalk.redBright(`[ A.P.E.X ] Socket cleanup error: ${err.message}`),
     );
   }
 };
@@ -351,7 +351,7 @@ const scheduleReconnect = (
   pendingClearAuth = pendingClearAuth || clearAuth;
   if (restartTimer) {
     console.log(
-      chalk.gray(`[ ATLAS ] Reconnect already scheduled - ${reason}`),
+      chalk.gray(`[ A.P.E.X ] Reconnect already scheduled - ${reason}`),
     );
     return;
   }
@@ -363,7 +363,7 @@ const scheduleReconnect = (
 
   console.log(
     chalk.yellow(
-      `[ ATLAS ] Reconnect scheduled in ${(delay / 1000).toFixed(1)}s ` +
+      `[ A.P.E.X ] Reconnect scheduled in ${(delay / 1000).toFixed(1)}s ` +
         `(attempt ${reconnectAttempt}) - ${reason}`,
     ),
   );
@@ -383,10 +383,10 @@ const scheduleReconnect = (
       if (inFlightStart) {
         await inFlightStart;
       }
-      await startAtlas(`reconnect: ${reason}`);
+      await startApex(`reconnect: ${reason}`);
     } catch (err) {
       console.error(
-        chalk.redBright(`[ ATLAS ] Reconnect cycle failed: ${err.message}`),
+        chalk.redBright(`[ A.P.E.X ] Reconnect cycle failed: ${err.message}`),
       );
       scheduleReconnect(`reconnect cycle failed: ${err.message}`, {
         clearAuth: shouldClearAuth,
@@ -395,18 +395,18 @@ const scheduleReconnect = (
   }, delay);
 };
 
-async function startAtlas(trigger = "initial") {
+async function startApex(trigger = "initial") {
   if (shuttingDown) return null;
   if (startPromise) return startPromise;
-  if (AtlasSocket?.ws?.isOpen && status === "open") return AtlasSocket;
+  if (ApexSocket?.ws?.isOpen && status === "open") return ApexSocket;
 
   status = "connecting";
   lastConnectionUpdateAt = Date.now();
 
-  startPromise = connectAtlas(trigger)
+  startPromise = connectApex(trigger)
     .catch((err) => {
       console.error(
-        chalk.redBright(`[ ATLAS ] Connection startup failed: ${err.message}`),
+        chalk.redBright(`[ A.P.E.X ] Connection startup failed: ${err.message}`),
       );
       scheduleReconnect(`startup failed: ${err.message}`);
       return null;
@@ -418,8 +418,8 @@ async function startAtlas(trigger = "initial") {
   return startPromise;
 }
 
-const connectAtlas = async (trigger) => {
-  console.log(chalk.cyan(`[ ATLAS ] Starting connection (${trigger})...`));
+const connectApex = async (trigger) => {
+  console.log(chalk.cyan(`[ A.P.E.X ] Starting connection (${trigger})...`));
   // ── Silently wipe the Cache folder on every boot / restart ──────────────
   try {
     const cacheDir = path.join(__dirname, "System", "Cache");
@@ -438,7 +438,7 @@ const connectAtlas = async (trigger) => {
   const { state, saveCreds, clearState } = await new LocalAuth(sessionId).init();
   clearAuthState = clearState;
   console.log(
-    figlet.textSync("ATLAS", {
+    figlet.textSync("APEX", {
       font: "Standard",
       horizontalLayout: "default",
       vertivalLayout: "default",
@@ -455,28 +455,28 @@ const connectAtlas = async (trigger) => {
 
   console.log(
     chalk.cyan(
-      `[ ATLAS ] v${global.botVersion}  |  Node.js ${process.version}  |  ${process.platform}/${process.arch}  |  Prefixo: ${global.prefa} (ex.: ${global.prefa}menu)`,
+      `[ A.P.E.X ] v${global.botVersion}  |  Node.js ${process.version}  |  ${process.platform}/${process.arch}  |  Prefixo: ${global.prefa} (ex.: ${global.prefa}menu)`,
     ),
   );
 
   try {
     const remote = await got(
-      "https://raw.githubusercontent.com/FantoX/Atlas-MD/main/package.json",
+      "https://raw.githubusercontent.com/ydrachofs/Ydrafire/main/package.json",
     ).json();
     global.latestVersion = remote.version;
     if (remote.version !== pkg.version) {
       global.updateAvailable = true;
       console.log(
         chalk.yellow(
-          `[ ATLAS ] Update available: v${pkg.version} → v${remote.version}  |  git pull && npm install`,
+          `[ A.P.E.X ] Update available: v${pkg.version} → v${remote.version}  |  git pull && npm install`,
         ),
       );
     } else {
-      console.log(chalk.green(`[ ATLAS ] Up to date ✓`));
+      console.log(chalk.green(`[ A.P.E.X ] Up to date ✓`));
     }
   } catch {
     console.log(
-      chalk.gray(`[ ATLAS ] Update check skipped (network unavailable)`),
+      chalk.gray(`[ A.P.E.X ] Update check skipped (network unavailable)`),
     );
   }
   console.log("");
@@ -486,7 +486,7 @@ const connectAtlas = async (trigger) => {
   const { version, isLatest } = await fetchLatestBaileysVersion();
 
   const generation = ++socketGeneration;
-  const Atlas = makeWASocket({
+  const Apex = makeWASocket({
     logger: pino({ level: "silent" }),
     browser: ["Ubuntu", "Chrome", "20.0.04"],
     auth: state,
@@ -497,18 +497,18 @@ const connectAtlas = async (trigger) => {
     keepAliveIntervalMs: KEEP_ALIVE_INTERVAL_MS,
   });
 
-  AtlasSocket = Atlas; // expose for pairing API
+  ApexSocket = Apex; // expose for pairing API
   activeSocketGeneration = generation;
   socketStartedAt = Date.now();
   lastConnectionUpdateAt = socketStartedAt;
   healthProbeFailures = 0;
 
-  store.bind(Atlas.ev);
+  store.bind(Apex.ev);
 
-  Atlas.public = true;
+  Apex.public = true;
 
   async function installPlugin() {
-    console.log(chalk.cyan(`[ ATLAS ] Checking plugins...`));
+    console.log(chalk.cyan(`[ A.P.E.X ] Checking plugins...`));
     let plugins = [];
     try {
       plugins = await getPluginURLs();
@@ -519,10 +519,10 @@ const connectAtlas = async (trigger) => {
     }
 
     if (!plugins.length) {
-      console.log(chalk.gray(`[ ATLAS ] No extra plugins installed`));
+      console.log(chalk.gray(`[ A.P.E.X ] No extra plugins installed`));
     } else {
       console.log(
-        chalk.cyan(`[ ATLAS ] Installing ${plugins.length} plugin(s)...`),
+        chalk.cyan(`[ A.P.E.X ] Installing ${plugins.length} plugin(s)...`),
       );
       for (let i = 0; i < plugins.length; i++) {
         const pluginUrl = plugins[i];
@@ -546,11 +546,11 @@ const connectAtlas = async (trigger) => {
             }
 
             fs.writeFileSync(filePath, pluginBody);
-            console.log(chalk.green(`[ ATLAS ] ✓ ${fileName}`));
+            console.log(chalk.green(`[ A.P.E.X ] ✓ ${fileName}`));
           } else {
             console.log(
               chalk.yellow(
-                `[ ATLAS ] ✗ ${path.basename(pluginUrl)} (HTTP ${statusCode})`,
+                `[ A.P.E.X ] ✗ ${path.basename(pluginUrl)} (HTTP ${statusCode})`,
               ),
             );
           }
@@ -562,24 +562,24 @@ const connectAtlas = async (trigger) => {
           );
         }
       }
-      console.log(chalk.green(`[ ATLAS ] Plugins ready`));
+      console.log(chalk.green(`[ A.P.E.X ] Plugins ready`));
     }
   }
 
   await readcommands();
 
   let pairingRequested = false;
-  Atlas.ev.on("creds.update", saveCreds);
-  Atlas.serializeM = (m) => smsg(Atlas, m, store);
-  Atlas.ev.on("connection.update", async (update) => {
-    if (!isCurrentSocket(Atlas, generation)) return;
+  Apex.ev.on("creds.update", saveCreds);
+  Apex.serializeM = (m) => smsg(Apex, m, store);
+  Apex.ev.on("connection.update", async (update) => {
+    if (!isCurrentSocket(Apex, generation)) return;
 
     const { lastDisconnect, connection, qr } = update;
     lastConnectionUpdateAt = Date.now();
 
     if (connection) {
       status = connection;
-      console.info(`[ ATLAS ] Server Status => ${connection}`);
+      console.info(`[ A.P.E.X ] Server Status => ${connection}`);
     }
 
     if (connection === "open") {
@@ -587,10 +587,10 @@ const connectAtlas = async (trigger) => {
       // Pre-sobe a imagem do header do /menu em background, para o
       // primeiro menu nao esperar o upload de ~2,7MB.
       try {
-        warmMenuHeader(Atlas, fs.readFileSync("./Assets/Atlas.jpg"));
+        warmMenuHeader(Apex, fs.readFileSync("./Assets/apex.jpg"));
       } catch {}
       healthProbeFailures = 0;
-      markConnectionStableLater(Atlas, generation);
+      markConnectionStableLater(Apex, generation);
     }
 
     if (connection === "close") {
@@ -600,7 +600,7 @@ const connectAtlas = async (trigger) => {
         reason === DisconnectReason.badSession ||
         reason === DisconnectReason.loggedOut;
 
-      AtlasSocket = null;
+      ApexSocket = null;
       activeSocketGeneration = 0;
       socketStartedAt = 0;
       healthProbeFailures = 0;
@@ -608,7 +608,7 @@ const connectAtlas = async (trigger) => {
 
       console.log(
         chalk.yellow(
-          `[ ATLAS ] Connection closed - ${reasonName}. Recovery starting.`,
+          `[ A.P.E.X ] Connection closed - ${reasonName}. Recovery starting.`,
         ),
       );
       scheduleReconnect(`disconnect: ${reasonName}`, {
@@ -631,14 +631,14 @@ const connectAtlas = async (trigger) => {
       ) {
         pairingRequested = true;
         try {
-          let code = await Atlas.requestPairingCode(global.pairNumber);
+          let code = await Apex.requestPairingCode(global.pairNumber);
           code = code?.match(/.{1,4}/g)?.join("-") || code;
           console.log(
             chalk.black.bgGreen(` CODIGO DE PAREAMENTO: `),
             chalk.black.bgWhite(` ${code} `),
           );
           console.log(
-            "[ ATLAS ] No WhatsApp do numero do bot: Aparelhos conectados > Conectar aparelho > Conectar com numero de telefone.",
+            "[ A.P.E.X ] No WhatsApp do numero do bot: Aparelhos conectados > Conectar aparelho > Conectar com numero de telefone.",
           );
         } catch (err) {
           pairingRequested = false;
@@ -650,32 +650,32 @@ const connectAtlas = async (trigger) => {
     }
   });
 
-  Atlas.ev.on("group-participants.update", async (m) => {
-    if (!isCurrentSocket(Atlas, generation)) return;
-    Promise.resolve(welcomeLeft(Atlas, m)).catch((e)=>console.error('[ ATLAS ] welcome:',e.message));
+  Apex.ev.on("group-participants.update", async (m) => {
+    if (!isCurrentSocket(Apex, generation)) return;
+    Promise.resolve(welcomeLeft(Apex, m)).catch((e)=>console.error('[ A.P.E.X ] welcome:',e.message));
   });
 
-  Atlas.ev.on("messages.upsert", async (chatUpdate) => {
-    if (!isCurrentSocket(Atlas, generation)) return;
+  Apex.ev.on("messages.upsert", async (chatUpdate) => {
+    if (!isCurrentSocket(Apex, generation)) return;
     if (chatUpdate.type !== "notify") return;
     for (const msg of chatUpdate.messages || []) {
       try {
-        const m = serialize(Atlas, msg);
+        const m = serialize(Apex, msg);
         if (!m?.message) continue;
         if (m.key?.remoteJid === "status@broadcast") continue;
         if (m.key?.id?.startsWith("BAE5") && m.key.id.length === 16) continue;
-        Promise.resolve(core(Atlas, m, commands, chatUpdate)).catch((e) =>
-          console.error("[ ATLAS ] core:", e),
+        Promise.resolve(core(Apex, m, commands, chatUpdate)).catch((e) =>
+          console.error("[ A.P.E.X ] core:", e),
         );
       } catch (e) {
-        console.error("[ ATLAS ] serialize:", e.message);
+        console.error("[ A.P.E.X ] serialize:", e.message);
       }
     }
   });
 
   // ─── Anti-Delete: catch "delete for everyone" and resend ───────────────────
-  Atlas.ev.on("messages.update", async (updates) => {
-    if (!isCurrentSocket(Atlas, generation)) return;
+  Apex.ev.on("messages.update", async (updates) => {
+    if (!isCurrentSocket(Apex, generation)) return;
     for (const { key, update } of updates) {
       try {
         // Only care about group "delete for everyone" events
@@ -708,7 +708,7 @@ const connectAtlas = async (trigger) => {
         } = await import("@whiskeysockets/baileys");
 
         // Skip if the original message was sent by the bot itself
-        const botJid = Atlas.user?.id ? jidNormalizedUser(Atlas.user.id) : null;
+        const botJid = Apex.user?.id ? jidNormalizedUser(Apex.user.id) : null;
         if (
           cached.key?.fromMe ||
           (botJid &&
@@ -720,7 +720,7 @@ const connectAtlas = async (trigger) => {
 
         // Skip if the deleter is a group admin
         try {
-          const groupMeta = await Atlas.groupMetadata(groupId);
+          const groupMeta = await Apex.groupMetadata(groupId);
           const admins = groupMeta.participants
             .filter((p) => p.admin === "admin" || p.admin === "superadmin")
             .map((p) => jidNormalizedUser(p.id));
@@ -758,7 +758,7 @@ const connectAtlas = async (trigger) => {
             contentType === "conversation"
               ? extracted.conversation
               : content?.text || "";
-          await Atlas.sendMessage(groupId, {
+          await Apex.sendMessage(groupId, {
             text: `🛡️ *Anti-Delete*\n\n${senderTag} deleted:\n\n${text}`,
             mentions: [deleter],
           });
@@ -793,36 +793,36 @@ const connectAtlas = async (trigger) => {
             (content.caption ? `:\n\n${content.caption}` : "");
 
           if (isImage) {
-            await Atlas.sendMessage(groupId, {
+            await Apex.sendMessage(groupId, {
               image: buffer,
               caption,
               mentions: [deleter],
             });
           } else if (isVideo) {
-            await Atlas.sendMessage(groupId, {
+            await Apex.sendMessage(groupId, {
               video: buffer,
               caption,
               mentions: [deleter],
             });
           } else if (isAudio) {
-            await Atlas.sendMessage(groupId, {
+            await Apex.sendMessage(groupId, {
               audio: buffer,
               mimetype: content.mimetype || "audio/ogg; codecs=opus",
               caption: undefined,
               mentions: [deleter],
             });
-            await Atlas.sendMessage(groupId, {
+            await Apex.sendMessage(groupId, {
               text: `🛡️ *Anti-Delete*\n\n${senderTag} deleted an audio message`,
               mentions: [deleter],
             });
           } else if (isSticker) {
-            await Atlas.sendMessage(groupId, { sticker: buffer });
-            await Atlas.sendMessage(groupId, {
+            await Apex.sendMessage(groupId, { sticker: buffer });
+            await Apex.sendMessage(groupId, {
               text: `🛡️ *Anti-Delete*\n\n${senderTag} deleted a sticker`,
               mentions: [deleter],
             });
           } else if (isDoc) {
-            await Atlas.sendMessage(groupId, {
+            await Apex.sendMessage(groupId, {
               document: buffer,
               mimetype: content.mimetype || "application/octet-stream",
               fileName: content.fileName || "document",
@@ -834,7 +834,7 @@ const connectAtlas = async (trigger) => {
         }
 
         // Fallback: unknown type — just notify
-        await Atlas.sendMessage(groupId, {
+        await Apex.sendMessage(groupId, {
           text: `🛡️ *Anti-Delete*\n\n${senderTag} deleted a message (type: ${contentType})`,
           mentions: [deleter],
         });
@@ -844,13 +844,13 @@ const connectAtlas = async (trigger) => {
     }
   });
 
-  Atlas.getName = async (jid, withoutContact = false) => {
-    const id = Atlas.decodeJid(jid) || "";
+  Apex.getName = async (jid, withoutContact = false) => {
+    const id = Apex.decodeJid(jid) || "";
     if (id.endsWith("@g.us")) {
       let v = store.contacts[id] || {};
       if (!(v.name || v.subject)) {
         v = await Promise.race([
-          Atlas.groupMetadata(id).catch(() => ({})),
+          Apex.groupMetadata(id).catch(() => ({})),
           new Promise((r) => setTimeout(() => r({}), 8000)),
         ]);
       }
@@ -859,8 +859,8 @@ const connectAtlas = async (trigger) => {
     const v =
       id === "0@s.whatsapp.net"
         ? { id, name: "WhatsApp" }
-        : id === Atlas.decodeJid(Atlas.user.id)
-          ? Atlas.user
+        : id === Apex.decodeJid(Apex.user.id)
+          ? Apex.user
           : store.contacts[id] || {};
     return (
       (withoutContact ? "" : v.name) ||
@@ -870,7 +870,7 @@ const connectAtlas = async (trigger) => {
     );
   };
 
-  Atlas.decodeJid = (jid) => {
+  Apex.decodeJid = (jid) => {
     if (!jid) return jid;
     if (/:\d+@/gi.test(jid)) {
       let decode = jidDecode(jid) || {};
@@ -881,10 +881,10 @@ const connectAtlas = async (trigger) => {
     } else return jid;
   };
 
-  Atlas.ev.on("contacts.update", (update) => {
-    if (!isCurrentSocket(Atlas, generation)) return;
+  Apex.ev.on("contacts.update", (update) => {
+    if (!isCurrentSocket(Apex, generation)) return;
     for (let contact of update) {
-      let id = Atlas.decodeJid(contact.id);
+      let id = Apex.decodeJid(contact.id);
       if (store && store.contacts)
         store.contacts[id] = {
           id,
@@ -893,7 +893,7 @@ const connectAtlas = async (trigger) => {
     }
   });
 
-  Atlas.downloadAndSaveMediaMessage = async (
+  Apex.downloadAndSaveMediaMessage = async (
     message,
     filename,
     attachExtension = true,
@@ -920,7 +920,7 @@ const connectAtlas = async (trigger) => {
                 error: () => {},
               }),
             },
-            reuploadRequest: Atlas.updateMediaMessage,
+            reuploadRequest: Apex.updateMediaMessage,
           },
         );
       } catch (e) {
@@ -946,7 +946,7 @@ const connectAtlas = async (trigger) => {
     return trueFileName;
   };
 
-  Atlas.downloadMediaMessage = async (message) => {
+  Apex.downloadMediaMessage = async (message) => {
     // Try Baileys v7 high-level download with reupload support first
     const fakeMsg = message.fakeObj || message;
     if (fakeMsg.key && fakeMsg.message) {
@@ -968,7 +968,7 @@ const connectAtlas = async (trigger) => {
                 error: () => {},
               }),
             },
-            reuploadRequest: Atlas.updateMediaMessage,
+            reuploadRequest: Apex.updateMediaMessage,
           },
         );
       } catch (e) {
@@ -988,14 +988,14 @@ const connectAtlas = async (trigger) => {
     return buffer;
   };
 
-  Atlas.parseMention = async (text) => {
+  Apex.parseMention = async (text) => {
     return [...text.matchAll(/@([0-9]{5,16}|0)/g)].map(
       (v) => v[1] + "@s.whatsapp.net",
     );
   };
 
-  Atlas.sendText = (jid, text, quoted = "", options) =>
-    Atlas.sendMessage(
+  Apex.sendText = (jid, text, quoted = "", options) =>
+    Apex.sendMessage(
       jid,
       {
         text: text,
@@ -1006,7 +1006,7 @@ const connectAtlas = async (trigger) => {
       },
     );
 
-  Atlas.getFile = async (PATH, save) => {
+  Apex.getFile = async (PATH, save) => {
     let res;
     let data = Buffer.isBuffer(PATH)
       ? PATH
@@ -1038,14 +1038,14 @@ const connectAtlas = async (trigger) => {
     };
   };
 
-  Atlas.setStatus = (status) => {
+  Apex.setStatus = (status) => {
     // v7: query() removed — use updateProfileStatus instead (fire-and-forget)
-    Atlas.updateProfileStatus(status).catch(() => {});
+    Apex.updateProfileStatus(status).catch(() => {});
     return status;
   };
 
-  Atlas.sendFile = async (jid, PATH, fileName, quoted = {}, options = {}) => {
-    let types = await Atlas.getFile(PATH, true);
+  Apex.sendFile = async (jid, PATH, fileName, quoted = {}, options = {}) => {
+    let types = await Apex.getFile(PATH, true);
     let { filename, size, ext, mime, data } = types;
     let type = "",
       mimetype = mime,
@@ -1066,7 +1066,7 @@ const connectAtlas = async (trigger) => {
     else if (/video/.test(mime)) type = "video";
     else if (/audio/.test(mime)) type = "audio";
     else type = "document";
-    await Atlas.sendMessage(
+    await Apex.sendMessage(
       jid,
       {
         [type]: {
@@ -1084,11 +1084,11 @@ const connectAtlas = async (trigger) => {
     return fs.promises.unlink(pathFile);
   };
 
-  return Atlas;
+  return Apex;
 };
 
-process.on('unhandledRejection', (e) => console.error('[ ATLAS ] unhandledRejection:', e));
-void startAtlas();
+process.on('unhandledRejection', (e) => console.error('[ A.P.E.X ] unhandledRejection:', e));
+void startApex();
 
 // Dynamic garbage collection — interval configurable via GC_INTERVAL_MINUTES env (default: 30)
 const GC_INTERVAL_MINUTES = Math.max(
@@ -1098,7 +1098,7 @@ const GC_INTERVAL_MINUTES = Math.max(
 const runWatchdog = async () => {
   if (shuttingDown || healthProbeRunning) return;
 
-  const socket = AtlasSocket;
+  const socket = ApexSocket;
   const generation = activeSocketGeneration;
 
   if (!socket) {
@@ -1106,7 +1106,7 @@ const runWatchdog = async () => {
     if (startPromise && startingFor > CONNECT_STALL_TIMEOUT_MS) {
       console.error(
         chalk.redBright(
-          `[ ATLAS ] Connection startup stalled for ` +
+          `[ A.P.E.X ] Connection startup stalled for ` +
             `${Math.round(startingFor / 1000)}s - exiting for supervisor restart`,
         ),
       );
@@ -1166,7 +1166,7 @@ const runWatchdog = async () => {
     healthProbeFailures += 1;
     console.error(
       chalk.yellow(
-        `[ ATLAS ] Watchdog probe failed ${healthProbeFailures}/` +
+        `[ A.P.E.X ] Watchdog probe failed ${healthProbeFailures}/` +
           `${HEALTH_FAILURE_THRESHOLD}: ${err.message}`,
       ),
     );
@@ -1191,7 +1191,7 @@ const messageCacheTimer = setInterval(
 );
 console.log(
   chalk.cyan(
-    `[ ATLAS ] Connection watchdog active - probing every ` +
+    `[ A.P.E.X ] Connection watchdog active - probing every ` +
       `${WATCHDOG_INTERVAL_MS / 1000}s`,
   ),
 );
@@ -1203,7 +1203,7 @@ if (typeof global.gc === "function") {
       global.gc();
       console.log(
         chalk.cyan(
-          `[ ATLAS ] Garbage collection triggered (interval: ${GC_INTERVAL_MINUTES}m)`,
+          `[ A.P.E.X ] Garbage collection triggered (interval: ${GC_INTERVAL_MINUTES}m)`,
         ),
       );
     },
@@ -1211,12 +1211,12 @@ if (typeof global.gc === "function") {
   );
   console.log(
     chalk.cyan(
-      `[ ATLAS ] GC scheduler active — running every ${GC_INTERVAL_MINUTES} minute(s)`,
+      `[ A.P.E.X ] GC scheduler active — running every ${GC_INTERVAL_MINUTES} minute(s)`,
     ),
   );
 } else {
   console.warn(
-    "[ ATLAS ] GC not available. Start the bot with 'npm start' to enable garbage collection.",
+    "[ A.P.E.X ] GC not available. Start the bot with 'npm start' to enable garbage collection.",
   );
   maintenanceTimer = setInterval(() => {}, GC_INTERVAL_MINUTES * 60 * 1000);
 }
@@ -1225,7 +1225,7 @@ const shutdown = async (signal) => {
   if (shuttingDown) return;
   shuttingDown = true;
   status = "stopping";
-  console.log(chalk.yellow(`[ ATLAS ] ${signal} received - shutting down`));
+  console.log(chalk.yellow(`[ A.P.E.X ] ${signal} received - shutting down`));
 
   if (restartTimer) clearTimeout(restartTimer);
   clearInterval(watchdogTimer);
@@ -1247,7 +1247,7 @@ app.use("/", express.static(join(__dirname, "Frontend")));
 app.get("/api/status", (req, res) => {
   res.json({
     status,
-    websocketOpen: Boolean(AtlasSocket?.ws?.isOpen),
+    websocketOpen: Boolean(ApexSocket?.ws?.isOpen),
     reconnectAttempt,
     healthProbeFailures,
     lastConnectionUpdate: new Date(lastConnectionUpdateAt).toISOString(),
@@ -1284,14 +1284,14 @@ app.post("/api/pair", onlyLocalhost, async (req, res) => {
   if (status === "open") {
     return res.status(400).json({ error: "Session is already connected!" });
   }
-  if (!AtlasSocket) {
+  if (!ApexSocket) {
     return res
       .status(503)
       .json({ error: "Bot socket is not ready yet. Please wait a moment." });
   }
   try {
     const cleaned = phone.replace(/[^0-9]/g, "");
-    let code = await AtlasSocket.requestPairingCode(cleaned);
+    let code = await ApexSocket.requestPairingCode(cleaned);
     code = code?.match(/.{1,4}/g)?.join("-") || code;
     console.log(
       chalk.black.bgGreen(` PAIRING CODE: `),
