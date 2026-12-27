@@ -101,11 +101,12 @@ async function handle(sock, msg) {
     await send(sock, jid, '🚫 link apagado! antilink ativado neste grupo.');
     return;
   }
+  const cmdDelay = () => new Promise(r => setTimeout(r, 3000 + Math.random() * 2000)); // delay 3-5s anti-ban nos comandos salvos
   const cmdMatch = text.match(/^[!\/]([a-z0-9_-]+)\s*(.*)$/i);
   if (cmdMatch && commands.has(cmdMatch[1].toLowerCase())) {
     const code = commands.get(cmdMatch[1].toLowerCase());
     const resp = code.match(/response:\s*("(?:[^"\\]|\\.)*")/);
-    if (resp && !code.includes('module.exports = async') && !code.includes('module.exports=async')) { await send(sock, jid, JSON.parse(resp[1])); return; }
+    if (resp && !code.includes('module.exports = async') && !code.includes('module.exports=async')) { await cmdDelay(); await send(sock, jid, JSON.parse(resp[1])); return; }
     try {
       const sandbox = { module: { exports: {} }, console };
       vm.createContext(sandbox);
@@ -115,6 +116,7 @@ async function handle(sock, msg) {
         reply: (t) => send(sock, jid, String(t)),
         react: (e) => sock.sendMessage(jid, { react: { text: e, key: msg.key } }),
         deleteMsg: () => sock.sendMessage(jid, { delete: msg.key }) };
+      await cmdDelay();
       const out = typeof fn === 'function' ? await fn(ctx) : fn.response;
       if (out) await send(sock, jid, String(out));
     } catch (e) { await send(sock, jid, '⚠️ erro no comando: ' + e.message); }
