@@ -23,10 +23,6 @@ const crypto = require('crypto');
 const ownerKeyFile = path.join(__dirname, '..', 'owner-key.txt');
 if (!fs.existsSync(ownerKeyFile)) fs.writeFileSync(ownerKeyFile, crypto.randomBytes(12).toString('hex'));
 const ownerKey = fs.readFileSync(ownerKeyFile, 'utf8').trim();
-// antilink por grupo: ligado por padrao, /antilink off desliga, /antilink on liga
-const antilinkFile = path.join(__dirname, '..', 'antilink.json');
-let antilinkState = {}; try { antilinkState = JSON.parse(fs.readFileSync(antilinkFile, 'utf8')); } catch (e) {}
-const saveAntilink = () => fs.writeFileSync(antilinkFile, JSON.stringify(antilinkState));
 console.log('🔑 CHAVE DE DONO (cole na aba Comandos do painel):', ownerKey);
 // Comandos salvos pela aba Comandos: arquivos em src/commands/<nome>.js
 // Formato seguro (sem executar codigo): module.exports = { response: "texto" };
@@ -129,13 +125,6 @@ async function handle(sock, msg) {
   }
   // comandos salvos no bot (aba Comandos): resposta instantanea, sem acordar a Muse
   const cmdDelay = () => new Promise(r => setTimeout(r, 3000 + Math.random() * 2000)); // delay 3-5s anti-ban nos comandos salvos
-  if (cmdMatch && ['antilink','antlink'].includes(cmdMatch[1].toLowerCase()) && /^(on|off|ligar|desligar)$/i.test((cmdMatch[2] || '').trim())) {
-    const on = /^(on|ligar)$/i.test(cmdMatch[2].trim());
-    antilinkState[jid] = on; saveAntilink();
-    await new Promise(r => setTimeout(r, 3000 + Math.random() * 2000));
-    await send(sock, jid, on ? '🚫 antilink LIGADO neste grupo' : '✅ antilink DESLIGADO neste grupo');
-    return;
-  }
   if (cmdMatch && commands.has(cmdMatch[1].toLowerCase())) {
     const code = commands.get(cmdMatch[1].toLowerCase());
     const resp = code.match(/response:\s*("(?:[^"\\]|\\.)*")/);
