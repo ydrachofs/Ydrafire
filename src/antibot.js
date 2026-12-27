@@ -18,8 +18,8 @@ module.exports = {
     if (msg && msg.message && /buttonsMessage|listMessage|templateMessage/.test(JSON.stringify(msg.message))) pts += 2;
     const now = Date.now(); const h = (history.get(sender) || []).filter(t => now - t.time < 10000);
     h.push({ time: now, text }); history.set(sender, h);
-    if (h.length >= 5) pts += 3;
-    if (h.filter(t => /^[!\/]/.test(t.text)).length >= 3) pts += 2;
+    if (h.length >= 3) pts += 3;
+    if (h.filter(t => /^[!\/]/.test(t.text)).length >= 1) pts += 2;
     if (h.filter(t => t.text === text).length >= 3) pts += 2;
     return pts;
   }

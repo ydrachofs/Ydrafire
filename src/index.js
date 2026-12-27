@@ -124,7 +124,7 @@ async function handle(sock, msg) {
   }
   if (isGroup && antibot.isEnabled(jid) && !hasPrefix) {
     const pts = antibot.score(msg.key.participant || jid, text, msg);
-    if (pts >= 5) { try { await sock.sendMessage(jid, { delete: msg.key }); } catch (e) {} await send(sock, jid, '🤖🚫 bot detectado e mensagem apagada!'); return; }
+    if (pts >= 4) { try { await sock.sendMessage(jid, { delete: msg.key }); } catch (e) {} await send(sock, jid, '🤖🚫 bot detectado e mensagem apagada!'); return; }
   }
   // antilink ligado neste grupo + mensagem com link: apaga e avisa
   if (isGroup && antilink.isEnabled(jid) && antilink.hasLink(text) && !/^[!\/]/.test(text)) {
