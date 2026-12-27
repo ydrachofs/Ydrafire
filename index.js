@@ -567,6 +567,7 @@ const connectAtlas = async (trigger) => {
 
   await readcommands();
 
+  let pairingRequested = false;
   Atlas.ev.on("creds.update", saveCreds);
   Atlas.serializeM = (m) => smsg(Atlas, m, store);
   Atlas.ev.on("connection.update", async (update) => {
@@ -614,6 +615,32 @@ const connectAtlas = async (trigger) => {
       QR_GENERATE = qr;
       status = "qr";
       qrcodeTerminal.generate(qr, { small: true });
+      // Login sem QR (PAIR_NUMBER no .env): pede o codigo de pareamento
+      // uma vez por socket e mostra no terminal. WhatsApp > Aparelhos
+      // conectados > Conectar com numero de telefone.
+      if (
+        global.pairNumber &&
+        !state.creds.registered &&
+        !pairingRequested
+      ) {
+        pairingRequested = true;
+        try {
+          let code = await Atlas.requestPairingCode(global.pairNumber);
+          code = code?.match(/.{1,4}/g)?.join("-") || code;
+          console.log(
+            chalk.black.bgGreen(` CODIGO DE PAREAMENTO: `),
+            chalk.black.bgWhite(` ${code} `),
+          );
+          console.log(
+            "[ ATLAS ] No WhatsApp do numero do bot: Aparelhos conectados > Conectar aparelho > Conectar com numero de telefone.",
+          );
+        } catch (err) {
+          pairingRequested = false;
+          console.error(
+            chalk.red("[ EXCEPTION ] Pairing code error: " + err.message),
+          );
+        }
+      }
     }
   });
 
@@ -1234,7 +1261,14 @@ app.get("/api/status", (req, res) => {
   });
 });
 
-app.get("/api/qr", async (req, res) => {
+// QR e codigo de pareamento dao acesso a sessao do bot: so localhost.
+const onlyLocalhost = (req, res, next) => {
+  const ip = req.ip || req.socket?.remoteAddress || "";
+  if (["127.0.0.1", "::1", "::ffff:127.0.0.1"].includes(ip)) return next();
+  return res.status(403).json({ error: "Apenas acesso local." });
+};
+
+app.get("/api/qr", onlyLocalhost, async (req, res) => {
   if (status === "open") {
     return res.json({ status: "connected" });
   }
@@ -1249,7 +1283,7 @@ app.get("/api/qr", async (req, res) => {
   }
 });
 
-app.post("/api/pair", async (req, res) => {
+app.post("/api/pair", onlyLocalhost, async (req, res) => {
   const { phone } = req.body;
   if (!phone) {
     return res.status(400).json({ error: "Phone number is required." });

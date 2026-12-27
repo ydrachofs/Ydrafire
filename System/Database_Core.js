@@ -400,6 +400,48 @@ async function delAntilink(groupID) {
   _setGroup(groupID, { antilink: false });
 }
 
+// SET ANTI-SPAM (flood de mensagens no grupo)
+async function setAntispam(groupID) {
+  const group = await groupData.findOne({ id: groupID });
+  if (!group) {
+    await groupData.create({ id: groupID, antispam: true });
+  } else if (!group.antispam) {
+    await groupData.findOneAndUpdate(
+      { id: groupID },
+      { $set: { antispam: true } },
+    );
+  }
+  _setGroup(groupID, { antispam: true });
+}
+
+// CHECK ANTI-SPAM STATUS
+async function checkAntispam(groupID) {
+  const cached = _getGroup(groupID);
+  if (cached?.antispam !== undefined) return cached.antispam;
+
+  const group = await groupData.findOne({ id: groupID });
+  if (!group) {
+    _setGroup(groupID, { antispam: false });
+    return false;
+  }
+  _setGroup(groupID, { antispam: group.antispam ?? false });
+  return group.antispam ?? false;
+}
+
+// DELETE ANTI-SPAM
+async function delAntispam(groupID) {
+  const group = await groupData.findOne({ id: groupID });
+  if (!group) {
+    await groupData.create({ id: groupID, antispam: false });
+  } else if (group.antispam) {
+    await groupData.findOneAndUpdate(
+      { id: groupID },
+      { $set: { antispam: false } },
+    );
+  }
+  _setGroup(groupID, { antispam: false });
+}
+
 // SET ANTI-DELETE
 async function setAntidelete(groupID) {
   const group = await groupData.findOne({ id: groupID });
@@ -660,6 +702,9 @@ export {
   setAntilink, // SET ANTILINK
   checkAntilink, // CHECK ANTILINK STATUS
   delAntilink, // DELETE ANTILINK
+  setAntispam, // SET ANTISPAM
+  checkAntispam, // CHECK ANTISPAM STATUS
+  delAntispam, // DELETE ANTISPAM
   setGroupChatbot, // SET GROUP CHATBOT
   checkGroupChatbot, // CHECK GROUP CHATBOT STATUS
   delGroupChatbot, // DELETE GROUP CHATBOT

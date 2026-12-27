@@ -13,8 +13,26 @@ import {
   getBotMode,
   checkBanGroup,
   checkAntilink,
+  checkAntispam,
   checkGroupChatbot,
 } from "./System/Database_Core.js";
+import {
+  SlidingWindowLimiter,
+  envPositiveInt,
+  envEnabled,
+} from "./System/RateLimit.js";
+
+// Anti-flood de comandos: vale sempre (desliga com CMD_LIMIT=off no .env).
+// Dono/mod nunca sao limitados.
+const commandLimiter = new SlidingWindowLimiter({
+  max: envEnabled("CMD_LIMIT") ? envPositiveInt("CMD_LIMIT_MAX", 6) : 0,
+  windowMs: envPositiveInt("CMD_LIMIT_WINDOW_MS", 10_000),
+});
+// Anti-spam de mensagens em grupo: so onde /antispam estiver ligado.
+const floodLimiter = new SlidingWindowLimiter({
+  max: envPositiveInt("ANTISPAM_MAX", 8),
+  windowMs: envPositiveInt("ANTISPAM_WINDOW_MS", 10_000),
+});
 const prefix = global.prefa;
 export default async (Atlas, m, commands, chatUpdate) => {
   try {
@@ -201,6 +219,7 @@ export default async (Atlas, m, commands, chatUpdate) => {
     const modcheck = await checkMod(m.sender);
     const isBannedGroup = await checkBanGroup(m.from);
     const isAntilinkOn = await checkAntilink(m.from);
+    const isAntispamOn = m.isGroup ? await checkAntispam(m.from) : false;
     const isPmChatbotOn = await checkPmChatbot();
     const isGroupChatbotOn = await checkGroupChatbot(m.from);
     const botWorkMode = await getBotMode();
@@ -234,6 +253,21 @@ export default async (Atlas, m, commands, chatUpdate) => {
         !isCreator && !modcheck && !infoCommands.includes(inputCMD)
       ) {
         return; // Silently ignore in banned groups (except contact/info commands)
+      }
+    }
+
+    // Limiter de comandos: excesso e ignorado em silencio (avisa 1x).
+    if (isCmd && !isCreator && !modcheck) {
+      const verdict = commandLimiter.hit(`${m.from}|${m.sender}`);
+      if (!verdict.allowed) {
+        if (verdict.firstExceeded) {
+          await m
+            .reply(
+              `⏳ Calma aí! Muitos comandos seguidos. Espera ${Math.ceil(verdict.retryAfterMs / 1000)}s.`,
+            )
+            .catch(() => {});
+        }
+        return;
       }
     }
 
@@ -284,6 +318,44 @@ export default async (Atlas, m, commands, chatUpdate) => {
           const bvl = `\`\`\`「  Antilink System  」\`\`\`\n\n*⚠️ Link detected !*\n\n*🚫 @${m.sender.split("@")[0]}, you are not allowed to send links in this group !*\n`;
           await Atlas.sendMessage(from, { text: bvl, mentions: [m.sender] }, { quoted: m });
         }
+      }
+    }
+
+    // Antispam de grupo (/antispam on): flood apaga a mensagem excedente.
+    // Admin/dono/mod sao isentos; sem bot admin nao da para apagar, entao
+    // nesse caso nao bloqueia nada (so o limiter de comandos continua).
+    if (
+      isAntispamOn &&
+      m.isGroup &&
+      !isAdmin &&
+      !isCreator &&
+      !modcheck &&
+      isBotAdmin
+    ) {
+      const verdict = floodLimiter.hit(`${m.from}|${m.sender}`);
+      if (!verdict.allowed) {
+        if (!global.botDeletedMsgIds) global.botDeletedMsgIds = new Set();
+        global.botDeletedMsgIds.add(m.id);
+        setTimeout(() => global.botDeletedMsgIds?.delete(m.id), 300000);
+        await Atlas.sendMessage(from, {
+          delete: {
+            remoteJid: m.from,
+            fromMe: false,
+            id: m.id,
+            participant: m.sender,
+          },
+        }).catch(() => {});
+        if (verdict.firstExceeded) {
+          await Atlas.sendMessage(
+            from,
+            {
+              text: `🚫 @${m.sender.split("@")[0]}, para de floodar! Mensagens em excesso serão apagadas.`,
+              mentions: [m.sender],
+            },
+            { quoted: m },
+          ).catch(() => {});
+        }
+        return;
       }
     }
 

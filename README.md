@@ -18,3 +18,13 @@ bash update.sh         # atualizar do GitHub e religar
 ```
 
 Configuracao em `.env` (criado a partir de `.env.example`): prefixo, dono (`MODS`), chaves de IA opcionais.
+
+## Antispam / limiter e login sem QR
+
+- Limiter de comandos sempre ativo: 6 comandos/10s por pessoa (dono/mod isentos; ajuste com `CMD_LIMIT_MAX`/`CMD_LIMIT_WINDOW_MS` ou desligue com `CMD_LIMIT=off` no `.env`).
+- `/antispam on|off` no grupo (admin + bot admin): flood acima de 8 mensagens/10s apaga o excesso e avisa uma vez (admins isentos; ajuste com `ANTISPAM_MAX`/`ANTISPAM_WINDOW_MS`).
+- Login sem QR: ponha `PAIR_NUMBER=<numero do bot com DDI>` no `.env`; com a sessao deslogada, o codigo de pareamento aparece no terminal. As rotas locais `/api/qr` e `/api/pair` so aceitam acesso de localhost.
+
+## Baileys (avaliado, sem bump ainda)
+
+Atual: `7.0.0-rc14`. Latest no npm: `7.3.1` (Node >= 20, sem binario nativo novo; superficie de API usada pelo bot continua existindo — conferido instalando e importando em pasta isolada). Mesmo assim o bump nao foi feito junto: por dentro trocou `whatsapp-rust-bridge`/`libsignal 6` por `baileys-core`/`protococktail`/`libsignal 7`, e compatibilidade da sessao salva e do Termux so da para confirmar no aparelho. Proximo passo: testar o bump sozinho no Termux (backup de `System/session/` antes); se quebrar, voltar para o rc14.

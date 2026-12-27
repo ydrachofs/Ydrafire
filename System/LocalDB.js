@@ -18,6 +18,7 @@ const DEFAULTS = {
   users: { ban: false, addedMods: false },
   groups: {
     antilink: false,
+    antispam: false,
     antidelete: false,
     nsfw: false,
     bangroup: false,

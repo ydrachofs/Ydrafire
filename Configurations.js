@@ -35,6 +35,9 @@ global.prefa = stripEnv(process.env.PREFIX, "/");
 global.packname = stripEnv(process.env.PACKNAME, `Atlas Bot`);
 global.author = stripEnv(process.env.AUTHOR, "by: Team Atlas");
 global.port = stripEnv(process.env.PORT, "10000");
+// Login sem QR: numero do bot com DDI (so digitos). Se definido e a sessao
+// ainda nao estiver registrada, o codigo de pareamento aparece no terminal.
+global.pairNumber = stripEnv(process.env.PAIR_NUMBER, "").replace(/[^0-9]/g, "");
 
 // Multi-key pools — comma-separate as many keys as you want in .env
 global.geminiAPIKeys = parseKeys(

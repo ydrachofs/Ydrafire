@@ -7,6 +7,9 @@ import {
   setAntilink,
   checkAntilink,
   delAntilink,
+  setAntispam,
+  checkAntispam,
+  delAntispam,
   setGroupChatbot,
   checkGroupChatbot,
   delGroupChatbot,
@@ -22,6 +25,7 @@ const mergedCommands = [
   "setgcname",
   "delete",
   "antilink",
+  "antispam",
   "welcome",
   "del",
   "demote",
@@ -55,6 +59,7 @@ export default {
     "demote",
     "gclink",
     "antilink",
+    "antispam",
     "welcome",
     "group",
     "gcinfo",
@@ -803,6 +808,47 @@ export default {
           await doReact("❔");
           return m.reply(
             `Please provide On / Off action !\n\n*Example:*\n\n${prefix}antilink on`,
+          );
+        }
+        break;
+      }
+
+      case "antispam": {
+        if (!m.isGroup) {
+          await doReact("❌");
+          return m.reply(`*Antispam* só funciona em grupo!`);
+        }
+        if (!isAdmin) {
+          await doReact("❌");
+          return m.reply(`*You* must be *Admin* in order to use this Command!`);
+        }
+        if (!isBotAdmin) {
+          await doReact("❌");
+          return m.reply(`*Bot* must be *Admin* in order to use this Command!`);
+        }
+        const antispamStatus = await checkAntispam(m.from);
+        if (args[0] == "on") {
+          if (antispamStatus) {
+            await doReact("❌");
+            return m.reply(`*Antispam* já está *ligado* !`);
+          }
+          await doReact("🛡️");
+          await setAntispam(m.from);
+          await m.reply(
+            `*Antispam* *ligado* ! \n\nFlood de mensagens será apagado (admins isentos).`,
+          );
+        } else if (args[0] == "off") {
+          if (!antispamStatus) {
+            await doReact("❌");
+            return m.reply(`*Antispam* já está *desligado* !`);
+          }
+          await doReact("🛡️");
+          await delAntispam(m.from);
+          await m.reply(`*Antispam* *desligado* !`);
+        } else {
+          await doReact("❔");
+          return m.reply(
+            `*Antispam:* ${antispamStatus ? "ligado" : "desligado"}\n\nUso: ${prefix}antispam on/off`,
           );
         }
         break;
