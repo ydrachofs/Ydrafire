@@ -8,6 +8,7 @@ import {
   downloadContentFromMessage,
   downloadMediaMessage,
   jidDecode,
+  makeCacheableSignalKeyStore,
 } from "@whiskeysockets/baileys";
 import LocalAuth from "./System/LocalAuth.js";
 import fs from "fs";
@@ -486,11 +487,34 @@ const connectApex = async (trigger) => {
   const { version, isLatest } = await fetchLatestBaileysVersion();
 
   const generation = ++socketGeneration;
+  // Cache de retry (decrypt falhou -> WhatsApp pede reenvio): sem ele e
+  // sem getMessage, a mensagem recuperada nunca volta e some em silencio.
+  const msgRetryCounterCache = {
+    _m: new Map(),
+    get: (k) => msgRetryCounterCache._m.get(k),
+    set: (k, v) => msgRetryCounterCache._m.set(k, v),
+    del: (k) => msgRetryCounterCache._m.delete(k),
+  };
   const Apex = makeWASocket({
     logger: pino({ level: "silent" }),
     browser: ["Ubuntu", "Chrome", "20.0.04"],
-    auth: state,
+    auth: {
+      creds: state.creds,
+      // Cache de chaves Signal: evita write-then-read race que faz a
+      // sessao recem-criada parecer "missing" e a mensagem nao decryptar.
+      keys:
+        typeof makeCacheableSignalKeyStore === "function"
+          ? makeCacheableSignalKeyStore(state.keys, pino({ level: "silent" }))
+          : state.keys,
+    },
     version,
+    syncFullHistory: false,
+    msgRetryCounterCache,
+    // Retry de decrypt: devolve a mensagem original do cache local.
+    getMessage: async (key) => {
+      const cached = store.messages[key?.remoteJid]?.[key?.id];
+      return cached?.message || undefined;
+    },
     // Send a WebSocket ping every 25 s so the server never silently drops
     // an idle connection. If the pong does not come back Baileys fires the
     // normal "connection.update" → "close" event, which restarts the bot.
@@ -657,12 +681,53 @@ const connectApex = async (trigger) => {
 
   Apex.ev.on("messages.upsert", async (chatUpdate) => {
     if (!isCurrentSocket(Apex, generation)) return;
-    if (chatUpdate.type !== "notify") return;
+    // BUG corrigido: apos reconectar (fechar/abrir o Termux), o Baileys
+    // marca mensagem NOVA como type "append" (janela do state-sync) e o
+    // filtro antigo (so "notify") descartava tudo em silencio: bot online,
+    // nada no terminal, nenhum comando respondido. Agora "append" recente
+    // (<=5min, nao e historico antigo) tambem processa, com dedupe.
+    const tsOf = (msg) => {
+      const t = msg?.messageTimestamp;
+      if (typeof t === "number") return t;
+      if (typeof t === "string") return parseInt(t, 10) || 0;
+      if (t && typeof t === "object")
+        return Number(t.low ?? 0) + Number(t.high ?? 0) * 4294967296;
+      return 0;
+    };
+    if (!global._seenMsgIds) global._seenMsgIds = new Map();
     for (const msg of chatUpdate.messages || []) {
       try {
+        const ageS = Math.floor(Date.now() / 1000) - tsOf(msg);
+        const isRecentAppend =
+          chatUpdate.type === "append" && ageS >= -60 && ageS <= 300;
+        if (chatUpdate.type !== "notify" && !isRecentAppend) continue;
+        if (msg.key?.remoteJid === "status@broadcast") continue;
+        // Log bruto de chegada: se a mensagem chegou, aparece no terminal
+        // mesmo se depois for filtrada (decrypt falho, duplicada etc.).
+        console.log(
+          `[ A.P.E.X ] upsert type=${chatUpdate.type} from=${msg.key?.remoteJid} ` +
+            `id=${String(msg.key?.id || "").slice(-6)} stub=${msg.messageStubType ?? "-"} ` +
+            `hasMsg=${!!msg.message} age=${ageS}s`,
+        );
+        if (!msg.message) {
+          // Stub CIPHERTEXT = decrypt falhou; o retry do WhatsApp reenvia
+          // com o mesmo id, entao NAO marca como vista aqui.
+          console.log(
+            `[ A.P.E.X ] Mensagem sem conteudo (decrypt falhou?) stub=${msg.messageStubType} ` +
+              `${(msg.messageStubParameters || []).join(" ")} - aguardando retry`,
+          );
+          continue;
+        }
+        const dedupeKey = `${msg.key?.remoteJid}|${msg.key?.id}`;
+        if (global._seenMsgIds.has(dedupeKey)) continue;
+        global._seenMsgIds.set(dedupeKey, Date.now());
+        if (global._seenMsgIds.size > 2000) {
+          const cutoff = Date.now() - 600_000;
+          for (const [k, v] of global._seenMsgIds)
+            if (v < cutoff) global._seenMsgIds.delete(k);
+        }
         const m = serialize(Apex, msg);
         if (!m?.message) continue;
-        if (m.key?.remoteJid === "status@broadcast") continue;
         if (m.key?.id?.startsWith("BAE5") && m.key.id.length === 16) continue;
         Promise.resolve(core(Apex, m, commands, chatUpdate)).catch((e) =>
           console.error("[ A.P.E.X ] core:", e),
@@ -1136,6 +1201,10 @@ const runWatchdog = async () => {
     scheduleReconnect("watchdog found WebSocket closed", { immediate: true });
     return;
   }
+
+  // Baileys v7 pode nao expor query(): sem esse guard o watchdog falhava
+  // a cada ciclo e forcava reconnect a cada ~2min (mensagem cai no meio).
+  if (typeof socket.query !== "function") return;
 
   healthProbeRunning = true;
   try {
