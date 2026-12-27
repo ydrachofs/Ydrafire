@@ -1,58 +1,20 @@
-# Muse — Bot de WhatsApp com IA
+# Muse Bot (base Atlas-MD)
 
-Bot pessoal de WhatsApp: a **Muse** responde as pessoas em nome do Ikaro,
-com conversa natural e comando para comparar a resposta com outra IA.
+Bot de WhatsApp do Ikaro, rodando no Termux. Base: [Atlas-MD](https://github.com/FantoX/Atlas-MD) (MIT, ver `LICENSE` e `README-ATLAS.md`), adaptado:
 
-> ⚠️ Método não oficial (Baileys). Use um **número secundário** — o WhatsApp
-> pode banir o número. Nunca use o número principal.
-
-## Como funciona
-- Pareia por QR code, igual ao WhatsApp Web (sessão salva em `auth/`)
-- Responde no privado (grupos só se `RESPOND_GROUPS=true`)
-- IA via provedor gratuito compatível com OpenAI (Groq por padrão)
-- Histórico curto por conversa, anti-loop e anti-spam
-- Reconecta sozinho se a conexão cair
-
-## Comandos
-- Conversa normal: é só mandar mensagem
-- `!ajuda` — menu
-- `!comparar <pergunta>` — Muse vs segunda IA
-- `!limpar` — apaga o histórico da conversa
+- Prefixo `/` (ex.: `/menu`, `/help`, `/ping`)
+- Dono: Ikaro (sem os numeros "integrados" do autor original)
+- `/calc` sem eval aberto; chave Tenor do autor removida
+- Sem MongoDB o bot roda e responde (fail-soft), so nao persiste configs/mods/bans. Com `MONGODB=` no `.env`, persiste tudo e guarda a sessao.
+- Imagens em `.b64`, decodificadas pelo `start.sh` (o repo so aceita texto no push).
 
 ## Rodar no Termux
+
 ```bash
-pkg install -y git nodejs-lts
-git clone https://github.com/ydrachofs/Ydrafire.git
-cd Ydrafire
-bash setup-termux.sh   # zero configuracao: IA gratis sem chave, API sem token (teste)
+bash setup-termux.sh   # so na primeira vez
+bash start.sh          # uso diario: sobe o bot, escaneie o QR se pedir
+bash stop.sh           # parar
+bash update.sh         # atualizar do GitHub e religar
 ```
-Depois escaneie o QR code com o WhatsApp do número secundário
-(Configurações → Aparelhos conectados → Conectar aparelho).
-Deixe o Termux aberto com wake-lock e bateria sem restrições.
 
-## Painel (terminal + responder)
-O bot expõe uma API HTTP protegida por token (`API_TOKEN` no `.env`, porta 8787):
-- `GET /api/status` — conectado? modo automático?
-- `GET /api/messages?since=ID` — mensagens novas (privado e grupo)
-- `GET /api/conversations` — conversas com última mensagem
-- `POST /api/reply` `{jid, text}` — responder uma conversa pelo painel
-- `POST /api/mode` `{autoReply}` — liga/desliga a resposta automática
-
-Painel local: abra `panel/index.html` no navegador e informe URL + token.
-Painel no Base44: app "Muse Bot Painel" (mesma API). Como o Base44 roda na
-nuvem e o bot no celular, para o painel da nuvem alcançar o bot é preciso um
-túnel (ex.: Cloudflare Tunnel ou ngrok no Termux) apontando para a porta 8787,
-e colar a URL pública do túnel no painel. Nunca exponha sem o token.
-
-Modo manual (`AUTO_REPLY=false` ou botão no painel): a Muse só registra as
-mensagens no terminal e você responde pelo painel.
-
-## Estrutura
-- `src/index.js` — conexão WhatsApp e roteamento de mensagens
-- `src/api.js` — API HTTP do painel
-- `src/store.js` — registro de mensagens/conversas
-- `src/ai.js` — chamadas de IA e comparação de respostas
-- `src/persona.js` — personalidade da Muse
-- `src/config.js` — leitura do `.env` à prova de colagem
-- `panel/index.html` — painel local (terminal + responder)
-- `tests/run_tests.js` — testes sem rede (`npm test`)
+Configuracao em `.env` (criado a partir de `.env.example`): prefixo, dono (`MODS`), `MONGODB`, chaves de IA opcionais.
