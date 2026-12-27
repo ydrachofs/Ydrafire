@@ -19,6 +19,7 @@ import path from "path";
 import { fileTypeFromBuffer } from "file-type";
 import { Boom } from "@hapi/boom";
 import { serialize, WAConnection } from "./System/whatsapp.js";
+import { warmMenuHeader } from "./System/InteractiveMenu.js";
 import { smsg, getBuffer, getSizeMedia } from "./System/Function2.js";
 import { fileURLToPath } from "url";
 import { dirname } from "path";
@@ -583,6 +584,11 @@ const connectAtlas = async (trigger) => {
 
     if (connection === "open") {
       QR_GENERATE = "invalid";
+      // Pre-sobe a imagem do header do /menu em background, para o
+      // primeiro menu nao esperar o upload de ~2,7MB.
+      try {
+        warmMenuHeader(Atlas, fs.readFileSync("./Assets/Atlas.jpg"));
+      } catch {}
       healthProbeFailures = 0;
       markConnectionStableLater(Atlas, generation);
     }

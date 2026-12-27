@@ -92,3 +92,13 @@ test("antibot: clique de pessoa nunca apaga, interativa de bot apaga", () => {
   assert.equal(rival.isBot, true);
   assert.equal(rival.strong, true); // forte: apaga mesmo se rival for admin
 });
+
+import { withTimeout } from "../System/InteractiveMenu.js";
+
+test("withTimeout corta operacao lenta (menu nao espera 1min)", async () => {
+  const slow = new Promise((r) => setTimeout(() => r("tarde"), 5000));
+  const t0 = Date.now();
+  await assert.rejects(withTimeout(slow, 50, "menu header"), /timeout/);
+  assert.ok(Date.now() - t0 < 1000);
+  assert.equal(await withTimeout(Promise.resolve("ok"), 1000), "ok");
+});

@@ -5,6 +5,7 @@ import { pathToFileURL } from "url";
 import os from "os";
 import {
   sendInteractive,
+  withTimeout,
   quickReplyButton,
   singleSelectButton,
   buildCategorySections,
@@ -28,6 +29,18 @@ async function getMenuVideo(url) {
 }
 // Pre-carrega o video padrao em background na subida do bot.
 setTimeout(() => { getMenuVideo(global.botVideo).catch(() => {}); }, 3000).unref?.();
+
+// Foto do bot (~2,7MB) lida 1x e cacheada, nao a cada comando.
+let botPicCache;
+function getBotPic() {
+  if (botPicCache !== undefined) return botPicCache;
+  try {
+    botPicCache = fs.readFileSync("./Assets/Atlas.jpg");
+  } catch {
+    botPicCache = null;
+  }
+  return botPicCache;
+}
 
 let mergedCommands = [
   "help",
@@ -69,10 +82,7 @@ export default {
       isintegrated,
     },
   ) => {
-    let pic = null;
-    try {
-      pic = fs.readFileSync("./Assets/Atlas.jpg");
-    } catch {}
+    const pic = getBotPic();
     switch (inputCMD) {
       case "alive":
       case "ping":
@@ -236,7 +246,8 @@ export default {
       case "h":
       case "menu":
       case "menutexto":
-      case "menucat":
+      case "menucat": {
+        const menuT0 = Date.now();
         await doReact("☃️").catch(() => {});
         Atlas.sendPresenceUpdate("composing", m.from).catch(() => {});
         async function readUniqueCommands(dirPath) {
@@ -371,12 +382,22 @@ export default {
 
         const sendTextMenu = async () => {
           try {
-            const videoBuf = await getMenuVideo(botVideo);
-            if (!videoBuf) throw new Error("video do menu indisponivel");
-            await Atlas.sendMessage(
-              m.from,
-              { video: videoBuf, gifPlayback: true, caption: helpText },
-              { quoted: m },
+            // So usa video ja em cache: baixar aqui segurava o menu
+            // (timeout de 15s + upload). Sem cache, texto na hora e
+            // o download acontece em background p/ proxima vez.
+            const videoBuf = menuVideoCache.get(botVideo) || null;
+            if (!videoBuf) {
+              getMenuVideo(botVideo).catch(() => {});
+              throw new Error("video do menu ainda nao em cache");
+            }
+            await withTimeout(
+              Atlas.sendMessage(
+                m.from,
+                { video: videoBuf, gifPlayback: true, caption: helpText },
+                { quoted: m },
+              ),
+              Number(process.env.MENU_VIDEO_TIMEOUT_MS) || 8000,
+              "menu video",
             );
           } catch (e) {
             console.error("[ ATLAS ] Menu com video falhou, enviando texto:", e.message);
@@ -467,14 +488,20 @@ export default {
               ],
               quoted: m,
             });
+            console.log(
+              `[ ATLAS ] /${inputCMD} interativo concluido em ${Date.now() - menuT0}ms`,
+            );
             break;
           } catch (e) {
             console.error("[ ATLAS ] Menu interativo falhou, fallback texto/video:", e.message);
           }
         }
         await sendTextMenu();
-
+        console.log(
+          `[ ATLAS ] /${inputCMD} concluido em ${Date.now() - menuT0}ms`,
+        );
         break;
+      }
 
       case "reboot":
       case "restart": {
