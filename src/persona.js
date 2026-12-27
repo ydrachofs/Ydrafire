@@ -14,7 +14,7 @@ const path = require('path');
 const config = require('./config');
 
 const DEFAULT_FILE = path.join(__dirname, '..', 'persona-state.json');
-const MAX_LEN = 1000;
+const MAX_LEN = 8000;
 
 function createPersona(file = DEFAULT_FILE) {
   let state = { global: '', byJid: {} };

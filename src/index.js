@@ -106,7 +106,7 @@ async function handle(sock, msg) {
   recentMsgs.set(added.id, msg); if (recentMsgs.size > 200) recentMsgs.delete(recentMsgs.keys().next().value);
   // So / e nosso prefixo: !comando e de outro bot (antibot registra pra
   // detectar a resposta dele, mas a gente nao responde nem alterna nada).
-  const cmdMatch = text.match(/^\/([a-z0-9_-]+)\s*(.*)$/i);
+  const cmdMatch = text.match(/^\/([a-z0-9_-]+)\s*([\s\S]*)$/i);
   // /antilink (ou /antlink): alterna liga/desliga nesta conversa.
   // Mandar de novo com ele ativo desliga, e vice-versa. /antilink on|off define direto.
   // No grupo so admin mexe; o estado fica salvo e sobrevive a reinicio do bot.

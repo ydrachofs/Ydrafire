@@ -60,7 +60,7 @@ const ai = require('../src/ai');
   assert.strictEqual(p.get('g1'), 'seja formal', 'off volta pra global');
   p = createPersona(f);
   assert.strictEqual(p.getGlobal(), 'seja formal', 'persiste apos reinicio');
-  assert.ok(p.set('g1', 'x'.repeat(5000)).length === 1000, 'limite de 1000 caracteres');
+  assert.ok(p.set('g1', 'x'.repeat(9000)).length === 8000, 'limite de 8000 caracteres');
   fs.unlinkSync(f);
   // systemPrompt: persona entra, mas a trava anti-sequestro vem depois dela.
   const sp = systemPrompt('sem-persona@g.us');
