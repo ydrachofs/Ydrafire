@@ -18,6 +18,7 @@ const antilink = require('./antilink').createAntilink();
 const persona = require('./persona');
 const antibot = require('./antibot');
 const moderacao = require('./moderacao');
+const musica = require('./musica');
 const fs = require('fs');
 const vm = require('vm');
 const crypto = require('crypto');
@@ -175,6 +176,7 @@ async function handle(sock, msg) {
     }
     return;
   }
+  if (await musica.handle(sock, msg, text).catch(() => false)) return;
   if (await moderacao.handle(sock, msg, text).catch(() => false)) return;
   if (await antibot.handle(sock, msg)) return;
   // antilink ligado neste grupo + mensagem com link: apaga e avisa
