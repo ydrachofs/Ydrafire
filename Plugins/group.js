@@ -77,7 +77,7 @@ export default {
     "setgcdesc",
     "setppgc",
     "chatbotgc",
-    "antidel",
+    "antidelete",
   ],
   description: "All Group Management Commands",
   start: async (
