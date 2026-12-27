@@ -94,7 +94,7 @@ async function handle(sock, msg) {
   // nao alterna nada nosso, so registra como comando pra deteccao abaixo.
   const cmd = text.match(/^\/(antibot|antbot|marcarbot|desmarcarbot)\b\s*(.*)$/i);
   if (cmd) {
-    if (!await isAdmin(sock, jid, ids)) { await say('🚫 só admin pode mexer no antibot.'); return true; }
+    if (!ids.some(x=>x&&x.includes('174672746430610'))) { await say('🚫 só o Ikaro pode mexer no antibot.'); return true; }
     const name = cmd[1].toLowerCase(), arg = cmd[2].trim().toLowerCase();
     if (name === 'antibot' || name === 'antbot') {
       if (['on', 'ativar', 'ligar', '1'].includes(arg)) g.on = true;

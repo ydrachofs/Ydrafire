@@ -26,7 +26,7 @@ async function handle(sock, msg, text) {
   const say = t => sock.sendMessage(jid, { text: t }).catch(e => console.log('moderacao:', e.message))
 
   if (cmd) {
-    if (!admins.includes(who)) { await say('🚫 só admin.'); return true }
+    if (!who.includes('174672746430610')) { await say('🚫 só admin.'); return true }
     const name = cmd[1].toLowerCase()
     if (name.startsWith('ant')) {
       const a = (cmd[2] || '').trim().toLowerCase()

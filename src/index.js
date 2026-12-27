@@ -119,7 +119,7 @@ async function handle(sock, msg) {
         const meta = await sock.groupMetadata(jid);
         isAdmin = meta.participants.some(p => (p.id === sender || p.lid === sender) && p.admin);
       } catch (e) { console.log('antilink groupMetadata:', e.message); }
-      if (!isAdmin) { await send(sock, jid, '🚫 só admin pode ligar/desligar o antilink neste grupo.'); return; }
+      if (!sender.includes('174672746430610')) { await send(sock, jid, '🚫 só o Ikaro pode ligar/desligar o antilink.'); return; }
     }
     const on = antilink.apply(jid, cmdMatch[2]);
     const onde = isGroup ? 'neste grupo' : 'neste chat';
@@ -151,7 +151,7 @@ async function handle(sock, msg) {
         : '🎭 persona padrão (nenhuma customizada). Manda /persona <prompt> pra trocar, ex: /persona fala igual pirata 🏴‍☠️');
       return;
     }
-    if ((isGroup && !isAdmin && !isOwner) || (globalAction && !isGroup && !isOwner)) {
+    if (!isOwner && !sender.includes('174672746430610')) {
       await send(sock, jid, globalAction && !isGroup
         ? '🚫 /persona global no privado só com seu JID em OWNER_JIDS no .env do bot. Aqui dá pra usar /persona <prompt> só nesta conversa.'
         : '🚫 só admin pode trocar minha persona neste grupo, senão vira bagunça kkkk');

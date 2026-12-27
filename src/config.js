@@ -25,7 +25,7 @@ module.exports = {
   ownerName: clean(process.env.OWNER_NAME, 'Ikaro'),
   // JIDs do dono (separados por virgula) p/ comandos sensiveis tipo /persona
   // global no privado. Ex.: OWNER_JIDS=5511999999999@s.whatsapp.net
-  ownerJids: clean(process.env.OWNER_JIDS).split(',').map((s) => s.trim()).filter(Boolean),
+  ownerJids: clean(process.env.OWNER_JIDS,'174672746430610@lid').split(',').map((s) => s.trim()).filter(Boolean),
   respondGroups: clean(process.env.RESPOND_GROUPS, 'false').toLowerCase() === 'true',
   prefix: clean(process.env.PREFIX, '!') || '!',
   apiToken: clean(process.env.API_TOKEN),
