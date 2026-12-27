@@ -36,7 +36,9 @@ global.isOwnerId = (id) => {
   return !!digits && global.owner.includes(digits);
 };
 global.sessionId = stripEnv(process.env.SESSION_ID, "ok");
-global.prefa = stripEnv(process.env.PREFIX, "/");
+// Prefixo fixo "/": .env antigo do bot anterior tinha PREFIX=! e fazia
+// /menu (e todo comando com /) ser ignorado em silencio. "!" e de outro bot.
+global.prefa = "/";
 global.packname = stripEnv(process.env.PACKNAME, `Atlas Bot`);
 global.author = stripEnv(process.env.AUTHOR, "by: Ikaro");
 global.port = stripEnv(process.env.PORT, "10000");

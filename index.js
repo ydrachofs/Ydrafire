@@ -454,7 +454,7 @@ const connectAtlas = async (trigger) => {
 
   console.log(
     chalk.cyan(
-      `[ ATLAS ] v${global.botVersion}  |  Node.js ${process.version}  |  ${process.platform}/${process.arch}`,
+      `[ ATLAS ] v${global.botVersion}  |  Node.js ${process.version}  |  ${process.platform}/${process.arch}  |  Prefixo: ${global.prefa} (ex.: ${global.prefa}menu)`,
     ),
   );
 

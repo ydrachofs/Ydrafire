@@ -143,7 +143,12 @@ export default async (Atlas, m, commands, chatUpdate) => {
     const ar = args.map((v) => v.toLowerCase());
     const text = args.join(" ");
     global.suppL = "https://github.com/ydrachofs/Ydrafire";
-    const inputCMD = body.slice(1).trim().split(/ +/).shift().toLowerCase();
+    const inputCMD = body
+      .slice(prefix.length)
+      .trim()
+      .split(/ +/)
+      .shift()
+      .toLowerCase();
     const groupName = m.isGroup ? metadata.subject : "";
     const isintegrated = () => isCreator; // compat: dono = Ikaro
     async function doReact(emoji) {
@@ -472,7 +477,8 @@ export default async (Atlas, m, commands, chatUpdate) => {
     let upTxt = `〘  ${botName} Personal Edition  〙    ⚡ Uptime: ${uptime()}`;
     Atlas.setStatus(upTxt);
 
-    cmd.start(Atlas, m, {
+    if (!icmd || typeof cmd.start !== "function") return;
+    await cmd.start(Atlas, m, {
       name: "Atlas",
       metadata,
       pushName: pushname,
@@ -507,7 +513,6 @@ export default async (Atlas, m, commands, chatUpdate) => {
       },
     });
   } catch (e) {
-    e = String(e);
-    if (!e.includes("cmd.start")) console.error(e);
+    console.error("[ ATLAS ] Erro ao processar mensagem:", e);
   }
 };

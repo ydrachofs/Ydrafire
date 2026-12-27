@@ -41,7 +41,10 @@ export default {
       isintegrated,
     },
   ) => {
-    const pic = fs.readFileSync("./Assets/Atlas.jpg");
+    let pic = null;
+    try {
+      pic = fs.readFileSync("./Assets/Atlas.jpg");
+    } catch {}
     switch (inputCMD) {
       case "alive":
       case "ping":
@@ -203,8 +206,8 @@ export default {
       case "help":
       case "h":
       case "menu":
-        await doReact("☃️");
-        await Atlas.sendPresenceUpdate("composing", m.from);
+        await doReact("☃️").catch(() => {});
+        await Atlas.sendPresenceUpdate("composing", m.from).catch(() => {});
         async function readUniqueCommands(dirPath) {
           const allCommands = [];
 
@@ -320,11 +323,16 @@ export default {
           `ᴘᴏᴡᴇʀᴇᴅ ʙʏ: © *ɪᴋᴀʀᴏ*`,
         ].join("\n");
 
-        await Atlas.sendMessage(
-          m.from,
-          { video: { url: botVideo }, gifPlayback: true, caption: helpText },
-          { quoted: m },
-        );
+        try {
+          await Atlas.sendMessage(
+            m.from,
+            { video: { url: botVideo }, gifPlayback: true, caption: helpText },
+            { quoted: m },
+          );
+        } catch (e) {
+          console.error("[ ATLAS ] Menu com video falhou, enviando texto:", e.message);
+          await Atlas.sendMessage(m.from, { text: helpText }, { quoted: m });
+        }
 
         break;
 
