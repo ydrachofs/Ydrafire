@@ -3,7 +3,7 @@ const fs = require('fs'); const path = require('path');
 const file = path.join(__dirname, '..', 'antibot-state.json');
 let state = {}; try { state = JSON.parse(fs.readFileSync(file, 'utf8')); } catch (e) {}
 const save = () => fs.writeFileSync(file, JSON.stringify(state));
-const history = new Map();
+const history = new Map(); const lastCmd = new Map();
 module.exports = {
   isEnabled: (jid) => state[jid] === true,
   apply: (jid, arg) => { const a = (arg||'').trim().toLowerCase();
@@ -12,13 +12,16 @@ module.exports = {
     else if (a === '' ) state[jid] = !state[jid];
     else return null;
     save(); return state[jid]; },
-  score: (sender, text, msg) => {
+  score: (sender, text, msg, jid) => {
+    if (/^[!\/]/.test(text)) lastCmd.set(jid, { sender, time: Date.now() });
     let pts = 0;
     if (msg && msg.key && String(msg.key.id||'').startsWith('BAE5')) pts += 2;
     if (msg && msg.message && /buttonsMessage|listMessage|templateMessage/.test(JSON.stringify(msg.message))) pts += 2;
     const now = Date.now(); const h = (history.get(sender) || []).filter(t => now - t.time < 10000);
     h.push({ time: now, text }); history.set(sender, h);
-    if (h.length >= 3) pts += 3;
+    const lc = lastCmd.get(jid);
+    if (lc && lc.sender !== sender && Date.now() - lc.time < 2000) pts += 3;
+    if (h.length >= 5) pts += 1;
     if (h.filter(t => /^[!\/]/.test(t.text)).length >= 1) pts += 2;
     if (h.filter(t => t.text === text).length >= 3) pts += 2;
     return pts;
