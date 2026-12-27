@@ -19,6 +19,7 @@ const DEFAULTS = {
   groups: {
     antilink: false,
     antispam: false,
+    antibot: false,
     antidelete: false,
     nsfw: false,
     bangroup: false,

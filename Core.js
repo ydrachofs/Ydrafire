@@ -14,6 +14,7 @@ import {
   checkBanGroup,
   checkAntilink,
   checkAntispam,
+  checkAntibot,
   checkGroupChatbot,
 } from "./System/Database_Core.js";
 import {
@@ -21,6 +22,7 @@ import {
   envPositiveInt,
   envEnabled,
 } from "./System/RateLimit.js";
+import { classifyBotMessage } from "./System/Antibot.js";
 
 // Anti-flood de comandos: vale sempre (desliga com CMD_LIMIT=off no .env).
 // Dono/mod nunca sao limitados.
@@ -33,6 +35,8 @@ const floodLimiter = new SlidingWindowLimiter({
   max: envPositiveInt("ANTISPAM_MAX", 8),
   windowMs: envPositiveInt("ANTISPAM_WINDOW_MS", 10_000),
 });
+// Antibot: aviso no maximo 1x por minuto por remetente (apagar e sempre).
+const antibotWarnedAt = new Map();
 const prefix = global.prefa;
 
 // Velocidade: QuickDB uma vez so (antes era criado a cada mensagem).
@@ -250,6 +254,7 @@ export default async (Atlas, m, commands, chatUpdate) => {
       isBannedGroup,
       isAntilinkOn,
       isAntispamOn,
+      isAntibotOn,
       isPmChatbotOn,
       isGroupChatbotOn,
       botWorkMode,
@@ -259,6 +264,7 @@ export default async (Atlas, m, commands, chatUpdate) => {
       checkBanGroup(m.from),
       checkAntilink(m.from),
       m.isGroup ? checkAntispam(m.from) : false,
+      m.isGroup ? checkAntibot(m.from) : false,
       checkPmChatbot(),
       checkGroupChatbot(m.from),
       getBotMode(),
@@ -293,6 +299,51 @@ export default async (Atlas, m, commands, chatUpdate) => {
         !isCreator && !modcheck && !infoCommands.includes(inputCMD)
       ) {
         return; // Silently ignore in banned groups (except contact/info commands)
+      }
+    }
+
+// Antibot de grupo (/antibot on): apaga mensagem de outro bot.
+    // Deteccao afinada em System/Antibot.js (prefixo sozinho nao apaga,
+    // entao comando de pessoa nao cai). Admin/dono/mod e o proprio bot
+    // sao isentos; sem bot admin nao da para apagar, nao bloqueia nada.
+    // Fica antes do limiter/"command not found" para o bot rival nao
+    // disparar resposta nossa e virar loop bot x bot.
+    if (
+      isAntibotOn &&
+      m.isGroup &&
+      !isAdmin &&
+      !isCreator &&
+      !modcheck &&
+      !itsMe &&
+      !m.key?.fromMe &&
+      isBotAdmin
+    ) {
+      const verdict = classifyBotMessage({ id: m.id, type, text: budy });
+      if (verdict.isBot) {
+        if (!global.botDeletedMsgIds) global.botDeletedMsgIds = new Set();
+        global.botDeletedMsgIds.add(m.id);
+        setTimeout(() => global.botDeletedMsgIds?.delete(m.id), 300000);
+        await Atlas.sendMessage(from, {
+          delete: {
+            remoteJid: m.from,
+            fromMe: false,
+            id: m.id,
+            participant: m.sender,
+          },
+        }).catch(() => {});
+        const warnKey = `${m.from}|${m.sender}`;
+        if (Date.now() - (antibotWarnedAt.get(warnKey) || 0) > 60_000) {
+          antibotWarnedAt.set(warnKey, Date.now());
+          await Atlas.sendMessage(
+            from,
+            {
+              text: `🤖🚫 @${m.sender.split("@")[0]}, mensagem de bot apagada (antibot ligado neste grupo).`,
+              mentions: [m.sender],
+            },
+            { quoted: m },
+          ).catch(() => {});
+        }
+        return;
       }
     }
 

@@ -10,6 +10,9 @@ import {
   setAntispam,
   checkAntispam,
   delAntispam,
+  setAntibot,
+  checkAntibot,
+  delAntibot,
   setGroupChatbot,
   checkGroupChatbot,
   delGroupChatbot,
@@ -26,6 +29,7 @@ const mergedCommands = [
   "delete",
   "antilink",
   "antispam",
+  "antibot",
   "welcome",
   "del",
   "demote",
@@ -60,6 +64,7 @@ export default {
     "gclink",
     "antilink",
     "antispam",
+    "antibot",
     "welcome",
     "group",
     "gcinfo",
@@ -849,6 +854,47 @@ export default {
           await doReact("❔");
           return m.reply(
             `*Antispam:* ${antispamStatus ? "ligado" : "desligado"}\n\nUso: ${prefix}antispam on/off`,
+          );
+        }
+        break;
+      }
+
+      case "antibot": {
+        if (!m.isGroup) {
+          await doReact("❌");
+          return m.reply(`*Antibot* só funciona em grupo!`);
+        }
+        if (!isAdmin) {
+          await doReact("❌");
+          return m.reply(`*You* must be *Admin* in order to use this Command!`);
+        }
+        if (!isBotAdmin) {
+          await doReact("❌");
+          return m.reply(`*Bot* must be *Admin* in order to use this Command!`);
+        }
+        const antibotStatus = await checkAntibot(m.from);
+        if (args[0] == "on") {
+          if (antibotStatus) {
+            await doReact("❌");
+            return m.reply(`*Antibot* já está *ligado* !`);
+          }
+          await doReact("🤖");
+          await setAntibot(m.from);
+          await m.reply(
+            `*Antibot* *ligado* ! \n\nMensagens de outro bot serão apagadas (admins isentos, comando de pessoa não cai).`,
+          );
+        } else if (args[0] == "off") {
+          if (!antibotStatus) {
+            await doReact("❌");
+            return m.reply(`*Antibot* já está *desligado* !`);
+          }
+          await doReact("🤖");
+          await delAntibot(m.from);
+          await m.reply(`*Antibot* *desligado* !`);
+        } else {
+          await doReact("❔");
+          return m.reply(
+            `*Antibot:* ${antibotStatus ? "ligado" : "desligado"}\n\nUso: ${prefix}antibot on/off`,
           );
         }
         break;

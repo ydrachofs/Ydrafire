@@ -442,6 +442,48 @@ async function delAntispam(groupID) {
   _setGroup(groupID, { antispam: false });
 }
 
+// SET ANTI-BOT (apaga mensagem de outro bot no grupo)
+async function setAntibot(groupID) {
+  const group = await groupData.findOne({ id: groupID });
+  if (!group) {
+    await groupData.create({ id: groupID, antibot: true });
+  } else if (!group.antibot) {
+    await groupData.findOneAndUpdate(
+      { id: groupID },
+      { $set: { antibot: true } },
+    );
+  }
+  _setGroup(groupID, { antibot: true });
+}
+
+// CHECK ANTI-BOT STATUS
+async function checkAntibot(groupID) {
+  const cached = _getGroup(groupID);
+  if (cached?.antibot !== undefined) return cached.antibot;
+
+  const group = await groupData.findOne({ id: groupID });
+  if (!group) {
+    _setGroup(groupID, { antibot: false });
+    return false;
+  }
+  _setGroup(groupID, { antibot: group.antibot ?? false });
+  return group.antibot ?? false;
+}
+
+// DELETE ANTI-BOT
+async function delAntibot(groupID) {
+  const group = await groupData.findOne({ id: groupID });
+  if (!group) {
+    await groupData.create({ id: groupID, antibot: false });
+  } else if (group.antibot) {
+    await groupData.findOneAndUpdate(
+      { id: groupID },
+      { $set: { antibot: false } },
+    );
+  }
+  _setGroup(groupID, { antibot: false });
+}
+
 // SET ANTI-DELETE
 async function setAntidelete(groupID) {
   const group = await groupData.findOne({ id: groupID });
@@ -705,6 +747,9 @@ export {
   setAntispam, // SET ANTISPAM
   checkAntispam, // CHECK ANTISPAM STATUS
   delAntispam, // DELETE ANTISPAM
+  setAntibot, // SET ANTIBOT
+  checkAntibot, // CHECK ANTIBOT STATUS
+  delAntibot, // DELETE ANTIBOT
   setGroupChatbot, // SET GROUP CHATBOT
   checkGroupChatbot, // CHECK GROUP CHATBOT STATUS
   delGroupChatbot, // DELETE GROUP CHATBOT

@@ -23,6 +23,7 @@ Configuracao em `.env` (criado a partir de `.env.example`): prefixo, dono (`MODS
 
 - Limiter de comandos sempre ativo: 6 comandos/10s por pessoa (dono/mod isentos; ajuste com `CMD_LIMIT_MAX`/`CMD_LIMIT_WINDOW_MS` ou desligue com `CMD_LIMIT=off` no `.env`).
 - `/antispam on|off` no grupo (admin + bot admin): flood acima de 8 mensagens/10s apaga o excesso e avisa uma vez (admins isentos; ajuste com `ANTISPAM_MAX`/`ANTISPAM_WINDOW_MS`).
+- `/antibot on|off` no grupo (admin + bot admin): apaga mensagem de outro bot (assinatura de ID de biblioteca de bot ou mensagem interativa; deteccao afinada em `System/Antibot.js` — prefixo de comando sozinho nao apaga, entao comando de pessoa nao cai; admins/dono/mod isentos). Aparece no `/menu` em Group Management.
 - Login sem QR: ponha `PAIR_NUMBER=<numero do bot com DDI>` no `.env`; com a sessao deslogada, o codigo de pareamento aparece no terminal. As rotas locais `/api/qr` e `/api/pair` so aceitam acesso de localhost.
 
 ## Baileys (avaliado, sem bump ainda)
