@@ -21,6 +21,11 @@ import {
   delAntidelete,
   checkMod,
 } from "../System/Database_Core.js";
+import {
+  resolveGroupParticipant,
+  removeFromGroup,
+  normalizeJid,
+} from "../System/GroupParticipant.js";
 
 const mergedCommands = [
   "admins",
@@ -530,40 +535,58 @@ export default {
             { quoted: m },
           );
         }
-        if (quotedsender && quotedsender === m.sender) {
+        const mentionedUser = m.quoted ? m.quoted.sender : mentionByTag[0];
+        const users = mentionedUser || m.msg.contextInfo?.participant;
+        if (!users) {
+          await doReact("❔");
+          return m.reply(`Please tag a user or reply to their message to *Remove* !`);
+        }
+        // Resolve LID<->PN: remover com a forma errada falha em
+        // silencio e a pessoa continua no grupo.
+        const resolved = await resolveGroupParticipant(
+          Atlas,
+          m.from,
+          users,
+          participants,
+        );
+        const ids = resolved.ids;
+        if (ids.includes(normalizeJid(m.sender))) {
           await doReact("❌");
           return m.reply(`You cannot *Remove* yourself from this group !`);
         }
-        if (isBotJid(quotedsender)) {
+        if (ids.some((id) => isBotJid(id))) {
           await doReact("❌");
           return m.reply(`I cannot *Remove* myself from this group !`);
         }
-        const mentionedUser = m.quoted ? m.quoted.sender : mentionByTag[0];
-        const users = mentionedUser || m.msg.contextInfo.participant;
-        await doReact("⛔");
-        // Cannot remove the group creator
-        if (metadata.owner && (users === metadata.owner || users.replace(/[^0-9]/g, "") === metadata.owner.replace(/[^0-9]/g, ""))) {
+        const ownerJid = normalizeJid(resolved.metadata?.owner || metadata.owner);
+        if (ownerJid && ids.includes(ownerJid)) {
           await doReact("❌");
           return m.reply(`*Command Rejected !* You cannot remove the *Group Creator* !`);
         }
-        // Cannot remove bot owners
-        const ownerDigits = (global.owner || []).map((o) => o.replace(/[^0-9]/g, ""));
-        if (ownerDigits.includes(users.replace(/[^0-9]/g, ""))) {
+        if (ids.some((id) => global.isOwnerId?.(id))) {
           await doReact("❌");
           return m.reply(`*Command Rejected !* You cannot remove a *Bot Owner* !`);
         }
-        if (groupAdmin.includes(users)) {
+        if (
+          resolved.participant?.admin === "admin" ||
+          resolved.participant?.admin === "superadmin"
+        ) {
           return Atlas.sendMessage(
             m.from,
             {
-              text: `*Command Rejected !* @${mentionedUser.split("@")[0]} Senpai is an *Admin* of this group so you are not allowed to remove him !`,
+              text: `*Command Rejected !* @${mentionedUser.split("@")[0]} Senpai is an *Admin* of this group so you are not allowed to remove him ! Use *${prefix}ban* if you are the bot owner.`,
               mentions: [mentionedUser],
             },
             { quoted: m },
           );
         }
-        try {
-          await Atlas.groupParticipantsUpdate(m.from, [users], "remove");
+        if (!resolved.participant) {
+          await doReact("❌");
+          return m.reply(`That user is not in this group !`);
+        }
+        await doReact("⛔");
+        const removal = await removeFromGroup(Atlas, m.from, users, participants);
+        if (removal.removed) {
           await Atlas.sendMessage(
             m.from,
             {
@@ -572,8 +595,15 @@ export default {
             },
             { quoted: m },
           );
-        } catch (err) {
-          await m.reply(`Failed to remove user: ${err.message}`);
+        } else {
+          console.error(
+            "[ EXCEPTION ] remove failed:",
+            JSON.stringify(removal.attempts),
+          );
+          await doReact("❌");
+          await m.reply(
+            `Failed to remove user (WhatsApp status: ${removal.attempts.map((a) => a.status).join(", ") || "unknown"}). They are still in the group.`,
+          );
         }
         break;
       }

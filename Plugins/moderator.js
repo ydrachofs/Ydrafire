@@ -20,6 +20,11 @@ import {
 } from "../System/Database_Core.js";
 
 import { userData, groupData } from "../System/LocalDB.js";
+import {
+  resolveGroupParticipant,
+  removeFromGroup,
+  normalizeJid,
+} from "../System/GroupParticipant.js";
 
 const mergedCommands = [
   "addmod",
@@ -282,45 +287,108 @@ export default {
           );
         }
         const mentionedUser = m.quoted ? m.quoted.sender : mentionByTag[0];
-        const chechSenderModStatus = await checkMod(m.sender);
-        if (!chechSenderModStatus && !isCreator && !isintegrated()) {
+        const userId = mentionedUser || m.msg.contextInfo?.participant;
+        if (!userId) {
           await doReact("❌");
-          return Atlas.sendMessage(m.from, {
-            text: `Sorry, only *Owners* and *Mods* can use this command !`,
-            quoted: m,
-          });
+          return m.reply(`Please tag a user to *Ban*!`);
         }
-        const userId = mentionedUser || m.msg.contextInfo.participant;
-        const chechBanStatus = await checkBan(userId);
-        const checkUserModStatus = await checkMod(userId);
-        const userNum = userId.split("@")[0];
-        const globalOwner = global.owner;
-        if (checkUserModStatus == true || global.isOwnerId?.(userId)) {
+        // Em grupo, resolve LID<->PN pelo metadata: banir so uma forma
+        // deixava a outra livre, e remover com a forma errada falhava
+        // em silencio (pessoa continuava no grupo).
+        let ids = [normalizeJid(userId)].filter(Boolean);
+        let participant = null;
+        let metadataFresh = metadata;
+        if (m.isGroup) {
+          const resolved = await resolveGroupParticipant(
+            Atlas,
+            m.from,
+            userId,
+            participants,
+          );
+          ids = resolved.ids.length ? resolved.ids : ids;
+          participant = resolved.participant;
+          metadataFresh = resolved.metadata;
+        }
+        const [alreadyBanned, targetIsMod] = await Promise.all([
+          Promise.all(ids.map((id) => checkBan(id))).then((r) => r.some(Boolean)),
+          Promise.all(ids.map((id) => checkMod(id))).then((r) => r.some(Boolean)),
+        ]);
+        if (targetIsMod || ids.some((id) => global.isOwnerId?.(id))) {
           await doReact("❌");
           return m.reply(`Sorry, I can't ban an *Owner* or *Mod* !`);
         }
-        if (userId === botNumber || userNum === botNumber.split("@")[0]) {
+        if (ids.includes(normalizeJid(botNumber))) {
           await doReact("❌");
           return m.reply(`I cannot ban myself!`);
         }
-        if (chechBanStatus) {
-          await doReact("✅");
+        if (
+          m.isGroup &&
+          metadataFresh?.owner &&
+          ids.includes(normalizeJid(metadataFresh.owner))
+        ) {
+          await doReact("❌");
+          return m.reply(`*Command Rejected !* You cannot ban the *Group Creator* !`);
+        }
+        try {
+          // Bane todas as formas (LID e PN) de uma vez.
+          await Promise.all(ids.map((id) => banUser(id)));
+
+          if (!m.isGroup) {
+            await doReact("✅");
+            return Atlas.sendMessage(
+              m.from,
+              {
+                text: `@${mentionedUser.split("@")[0]} has been *Banned* Successfully by *${pushName}*`,
+                mentions: [mentionedUser],
+              },
+              { quoted: m },
+            );
+          }
+
+          if (!participant) {
+            await doReact("✅");
+            return Atlas.sendMessage(
+              m.from,
+              {
+                text: `@${mentionedUser.split("@")[0]} has been *Banned* from the bot by *${pushName}* (not in this group, nothing to remove).`,
+                mentions: [mentionedUser],
+              },
+              { quoted: m },
+            );
+          }
+          if (!isBotAdmin) {
+            await doReact("⚠️");
+            return Atlas.sendMessage(
+              m.from,
+              {
+                text: `@${mentionedUser.split("@")[0]} has been *Banned* from the bot, but I could *not remove* them: *Bot* must be *Admin* in this group!`,
+                mentions: [mentionedUser],
+              },
+              { quoted: m },
+            );
+          }
+
+          const removal = await removeFromGroup(Atlas, m.from, userId, participants);
+          if (removal.removed) {
+            await doReact("✅");
+            return Atlas.sendMessage(
+              m.from,
+              {
+                text: `@${mentionedUser.split("@")[0]} has been *Banned and Removed* from *${groupName}* by *${pushName}* 🚫`,
+                mentions: [mentionedUser],
+              },
+              { quoted: m },
+            );
+          }
+          console.error(
+            "[ EXCEPTION ] ban remove failed:",
+            JSON.stringify(removal.attempts),
+          );
+          await doReact("⚠️");
           return Atlas.sendMessage(
             m.from,
             {
-              text: `@${mentionedUser.split("@")[0]} is already *Banned* !`,
-              mentions: [mentionedUser],
-            },
-            { quoted: m },
-          );
-        }
-        try {
-          await banUser(userId);
-          await doReact("✅");
-          await Atlas.sendMessage(
-            m.from,
-            {
-              text: `@${mentionedUser.split("@")[0]} has been *Banned* Successfully by *${pushName}*`,
+              text: `@${mentionedUser.split("@")[0]} has been *Banned* from the bot, but *removal failed* (WhatsApp status: ${removal.attempts.map((a) => a.status).join(", ") || "unknown"}). They are still in the group.`,
               mentions: [mentionedUser],
             },
             { quoted: m },
@@ -340,40 +408,47 @@ export default {
           return m.reply(`Please tag a user to *Un-Ban*!`);
         }
         const mentionedUser = m.quoted ? m.quoted.sender : mentionByTag[0];
-        const chechSenderModStatus = await checkMod(m.sender);
-        if (!chechSenderModStatus && !isCreator && !isintegrated()) {
+        const userId = mentionedUser || m.msg.contextInfo?.participant;
+        if (!userId) {
           await doReact("❌");
-          return Atlas.sendMessage(m.from, {
-            text: `Sorry, only *Owners* and *Mods* can use this command !`,
-            quoted: m,
-          });
+          return m.reply(`Please tag a user to *Un-Ban*!`);
         }
-        const userId = mentionedUser || m.msg.contextInfo.participant;
-        const chechBanStatus = await checkBan(userId);
-        if (chechBanStatus) {
-          try {
-            await unbanUser(userId);
-            await doReact("✅");
-            await Atlas.sendMessage(
-              m.from,
-              {
-                text: `@${mentionedUser.split("@")[0]} has been *Un-Banned* Successfully by *${pushName}*`,
-                mentions: [mentionedUser],
-              },
-              { quoted: m },
-            );
-          } catch (err) {
-            console.error("[ EXCEPTION ] unban error:", err.message);
-            await doReact("❌");
-            await m.reply(`Failed to unban user: ${err.message}`);
-          }
-        } else {
+        let ids = [normalizeJid(userId)].filter(Boolean);
+        if (m.isGroup) {
+          const resolved = await resolveGroupParticipant(
+            Atlas,
+            m.from,
+            userId,
+            participants,
+          );
+          ids = resolved.ids.length ? resolved.ids : ids;
+        }
+        const wasBanned = await Promise.all(ids.map((id) => checkBan(id))).then(
+          (r) => r.some(Boolean),
+        );
+        if (!wasBanned) {
           await doReact("❌");
           return Atlas.sendMessage(m.from, {
             text: `@${mentionedUser.split("@")[0]} is not *Banned* !`,
             mentions: [mentionedUser],
             quoted: m,
           });
+        }
+        try {
+          await Promise.all(ids.map((id) => unbanUser(id)));
+          await doReact("✅");
+          await Atlas.sendMessage(
+            m.from,
+            {
+              text: `@${mentionedUser.split("@")[0]} has been *Un-Banned* Successfully by *${pushName}*`,
+              mentions: [mentionedUser],
+            },
+            { quoted: m },
+          );
+        } catch (err) {
+          console.error("[ EXCEPTION ] unban error:", err.message);
+          await doReact("❌");
+          await m.reply(`Failed to unban user: ${err.message}`);
         }
         break;
       }
