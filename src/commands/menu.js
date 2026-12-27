@@ -1,1 +1,0 @@
-module.exports = { response: "🤖 *Muse Bot*\n/menu - funções\n/ping - teste\n/saudacoes\n/persona <prompt>\n/musica <nome>\n/antilink on|off (só Ikaro)\n/antibot on|off (só Ikaro)\n/marcarbot @bot (só Ikaro)\n/mute @pessoa (só Ikaro)\n/desmute @pessoa (só Ikaro)\n/antpalavrao (só Ikaro)\n\nSem comando, conversa comigo normal 😎" };
