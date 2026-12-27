@@ -23,6 +23,7 @@ import {
   envEnabled,
 } from "./System/RateLimit.js";
 import { classifyBotMessage } from "./System/Antibot.js";
+import { scheduleReply } from "./System/ReplyDelay.js";
 
 // Anti-flood de comandos: vale sempre (desliga com CMD_LIMIT=off no .env).
 // Dono/mod nunca sao limitados.
@@ -38,6 +39,24 @@ const floodLimiter = new SlidingWindowLimiter({
 // Antibot: aviso no maximo 1x por minuto por remetente (apagar e sempre).
 const antibotWarnedAt = new Map();
 const prefix = global.prefa;
+
+// Velocidade: indice nome/alias -> comando, montado 1x (antes varria
+// todos os plugins 2x por mensagem). Reconstruido se o tamanho mudar.
+const aliasIndexCache = new WeakMap();
+function findCommand(commands, name) {
+  if (!name) return undefined;
+  let entry = aliasIndexCache.get(commands);
+  if (!entry || entry.size !== commands.size) {
+    const index = new Map();
+    for (const cmd of commands.values()) {
+      if (cmd?.name) index.set(cmd.name.toLowerCase(), cmd);
+      for (const a of cmd?.alias || []) index.set(String(a).toLowerCase(), cmd);
+    }
+    entry = { size: commands.size, index };
+    aliasIndexCache.set(commands, entry);
+  }
+  return entry.index.get(name);
+}
 
 // Velocidade: QuickDB uma vez so (antes era criado a cada mensagem).
 const db = new QuickDB({ driver: new JSONDriver() });
@@ -196,17 +215,8 @@ export default async (Atlas, m, commands, chatUpdate) => {
       .split(/ +/)
       .shift()
       .toLowerCase();
-    const cmd =
-      commands.get(cmdName) ||
-      Array.from(commands.values()).find((v) =>
-        v.alias.find((x) => x.toLowerCase() == cmdName),
-      ) ||
-      "";
-    const icmd =
-      commands.get(cmdName) ||
-      Array.from(commands.values()).find((v) =>
-        v.alias.find((x) => x.toLowerCase() == cmdName),
-      );
+    const icmd = findCommand(commands, cmdName);
+    const cmd = icmd || "";
     const mentionByTag =
       type == "extendedTextMessage" &&
       m.message.extendedTextMessage.contextInfo != null
@@ -566,7 +576,10 @@ export default async (Atlas, m, commands, chatUpdate) => {
     setStatusThrottled(Atlas, upTxt);
 
     if (!icmd || typeof cmd.start !== "function") return;
-    await cmd.start(Atlas, m, {
+    // Delay aleatorio de 1-2s antes de responder o comando, sem travar
+    // o bot: outras mensagens (moderacao etc.) seguem processando.
+    Atlas.sendPresenceUpdate("composing", m.from).catch(() => {});
+    const ctx = {
       name: "Atlas",
       metadata,
       pushName: pushname,
@@ -599,6 +612,13 @@ export default async (Atlas, m, commands, chatUpdate) => {
       toUpper: function toUpper(query) {
         return query.replace(/^\w/, (c) => c.toUpperCase());
       },
+    };
+    scheduleReply(async () => {
+      try {
+        await cmd.start(Atlas, m, ctx);
+      } finally {
+        Atlas.sendPresenceUpdate("paused", m.from).catch(() => {});
+      }
     });
   } catch (e) {
     console.error("[ ATLAS ] Erro ao processar mensagem:", e);
