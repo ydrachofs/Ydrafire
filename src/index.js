@@ -177,7 +177,6 @@ async function handle(sock, msg) {
     }
     return;
   }
-  if (cmdMatch && cmdMatch[1].toLowerCase()==='menu') { const fs=require('fs'),path=require('path'); const img=path.join(__dirname,'..','menu.b64'); const cap='🤖 *Muse Bot*\n/menu /ping /saudacoes /persona <prompt> /musica <nome>\nSó Ikaro: /antilink /antibot /marcarbot /mute /desmute /antpalavrao'; if(fs.existsSync(img)) await sock.sendMessage(jid,{image:Buffer.from(fs.readFileSync(img,'utf8'),'base64'),caption:cap}); else await send(sock,jid,cap); return; }
   if (await extras.handle(sock, msg, text).catch(() => false)) return;
   if (await musica.handle(sock, msg, text).catch(() => false)) return;
   if (await moderacao.handle(sock, msg, text).catch(() => false)) return;
