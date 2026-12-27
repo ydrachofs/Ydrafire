@@ -224,7 +224,7 @@ async function start() {
   sock.ev.on('contacts.upsert', saveContacts);
   sock.ev.on('contacts.update', saveContacts);
   sock.ev.on('messaging-history.set', ({ contacts: cs }) => saveContacts(cs));
-  sock.ev.on('connection.update', ({ connection, lastDisconnect, qr }) => {
+  sock.ev.on('connection.update', (u) => { console.log('conexao:', u.connection || '', u.qr ? 'QR' : '', u.lastDisconnect?.error?.message || ''); const { connection, lastDisconnect, qr } = u;
     if (qr) {
       console.log('\nEscaneie o QR code com o WhatsApp do numero do bot (Aparelhos conectados):\n');
       qrcode.generate(qr, { small: true });
