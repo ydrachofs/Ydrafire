@@ -1,6 +1,18 @@
-import { extractMessageContent, downloadContentFromMessage, getContentType } from "@whiskeysockets/baileys";
+import {
+  downloadContentFromMessage,
+  downloadMediaMessage,
+} from "@whiskeysockets/baileys";
+import { extractViewOnceMedia, downloadViewOnce } from "../System/ViewOnce.js";
 
 let mergedCommands = ["revive", "viewonce", "vo", "antiviewonce"];
+
+const silentLogger = {
+  info: () => {},
+  debug: () => {},
+  warn: () => {},
+  error: () => {},
+  child: () => silentLogger,
+};
 
 export default {
   name: "revive",
@@ -8,111 +20,96 @@ export default {
   uniquecommands: ["revive", "viewonce"],
   description: "Download and resend view once messages",
 
-  start: async (Apex, m, { inputCMD, quoted, doReact, prefix }) => {
+  start: async (Apex, m, { doReact, prefix }) => {
     try {
-      // Must be a reply to a message
-      if (!m.quoted) {
+      const contextInfo = m.msg?.contextInfo;
+      if (!m.quoted || !contextInfo?.quotedMessage) {
         await doReact("❌");
         return m.reply(
-          `Reply to a *view once* message with *${prefix}revive*`
+          `Responde uma mensagem de *visualização única* com *${prefix}revive*`
         );
       }
 
-      // Get the raw quoted message from contextInfo
-      const contextInfo = m.msg?.contextInfo;
-      if (!contextInfo?.quotedMessage) {
-        await doReact("❌");
-        return m.reply("Could not read the quoted message.");
-      }
-
       const rawQuoted = contextInfo.quotedMessage;
-      const quotedType = getContentType(rawQuoted);
+      const fromQuoted = extractViewOnceMedia(rawQuoted);
 
-      // Case 1: Wrapped in viewOnceMessage / viewOnceMessageV2 container
-      const isWrappedViewOnce =
-        quotedType === "viewOnceMessage" ||
-        quotedType === "viewOnceMessageV2" ||
-        quotedType === "viewOnceMessageV2Extension";
+      // Mensagem original do cache do bot: proto completo da midia.
+      // O quoted do contextInfo pode vir sem url/directPath/mediaKey,
+      // e era isso que fazia o download falhar sempre ("expired").
+      let cachedMsg = null;
+      try {
+        cachedMsg = await Apex.loadCachedMessage?.(m.from, contextInfo.stanzaId);
+      } catch {}
+      const fromCache = cachedMsg ? extractViewOnceMedia(cachedMsg.message) : null;
 
-      // Case 2: Already unwrapped — imageMessage/videoMessage with viewOnce flag
-      const innerMsg = rawQuoted[quotedType];
-      const isUnwrappedViewOnce =
-        !isWrappedViewOnce &&
-        (quotedType === "imageMessage" || quotedType === "videoMessage") &&
-        innerMsg?.viewOnce === true;
-
-      if (!isWrappedViewOnce && !isUnwrappedViewOnce) {
+      const found = fromCache || fromQuoted;
+      if (!found) {
         await doReact("❌");
         return m.reply(
-          `This is not a view once message.\nReply to a *view once* image or video with *${prefix}revive*`
+          `Isso não é visualização única.\nResponde uma foto/vídeo de *visualização única* com *${prefix}revive*`
         );
       }
 
       await doReact("⏳");
+      const { media, mediaType } = found;
 
-      let mediaMsg, isImage, isVideo;
+      const quotedMsg = {
+        key: {
+          remoteJid: m.from,
+          fromMe: false,
+          id: contextInfo.stanzaId,
+          ...(contextInfo.participant
+            ? { participant: contextInfo.participant }
+            : {}),
+        },
+        message: rawQuoted,
+      };
 
-      if (isWrappedViewOnce) {
-        // Unwrap the view-once container
-        const extracted = extractMessageContent(rawQuoted);
-        const mediaType = getContentType(extracted);
-        mediaMsg = extracted[mediaType];
-        isImage = mediaType.includes("image");
-        isVideo = mediaType.includes("video");
-      } else {
-        // Already unwrapped — use directly
-        mediaMsg = innerMsg;
-        isImage = quotedType === "imageMessage";
-        isVideo = quotedType === "videoMessage";
-      }
-
-      if (!mediaMsg) {
+      let buffer;
+      try {
+        ({ buffer } = await downloadViewOnce(
+          { cachedMsg, quotedMsg, media, mediaType },
+          {
+            downloadMediaMessage,
+            downloadContentFromMessage,
+            reuploadRequest: Apex.updateMediaMessage,
+            logger: silentLogger,
+          }
+        ));
+      } catch (e) {
+        console.log(
+          `[ A.P.E.X ] /revive falhou (${mediaType}, cache=${Boolean(cachedMsg)}):`,
+          e.message
+        );
         await doReact("❌");
-        return m.reply("Could not extract media from the view once message.");
+        return m.reply(
+          "Não consegui baixar essa visualização única 😕\n" +
+            "Se ela foi enviada antes do bot ligar (ou já foi aberta/expirou), o WhatsApp não entrega mais. " +
+            "Testa com uma nova, com o bot online."
+        );
       }
 
-      // Download the media content
-      const stream = await downloadContentFromMessage(
-        mediaMsg,
-        isImage ? "image" : "video"
-      );
-      let buffer = Buffer.from([]);
-      for await (const chunk of stream) {
-        buffer = Buffer.concat([buffer, chunk]);
-      }
-
-      if (!buffer.length) {
-        await doReact("❌");
-        return m.reply("Failed to download the view once media.");
-      }
-
-      // Build caption
-      const originalCaption = mediaMsg.caption || "";
       const caption =
-        `👁️ *View Once Revived*\n\n` +
-        (originalCaption ? `${originalCaption}\n\n` : "") +
-        `_Revived by ${botName}_`;
+        `👁️ *Visualização única revivida*\n\n` +
+        (media.caption ? `${media.caption}\n\n` : "") +
+        `_Revivido por ${global.botName || "A.P.E.X"}_`;
 
-      // Send as normal (non-view-once) message
-      if (isImage) {
-        await Apex.sendMessage(
-          m.from,
-          { image: buffer, caption },
-          { quoted: m }
-        );
+      if (mediaType === "image") {
+        await Apex.sendMessage(m.from, { image: buffer, caption }, { quoted: m });
+      } else if (mediaType === "video") {
+        await Apex.sendMessage(m.from, { video: buffer, caption }, { quoted: m });
       } else {
         await Apex.sendMessage(
           m.from,
-          { video: buffer, caption },
+          { audio: buffer, mimetype: media.mimetype || "audio/ogg; codecs=opus", ptt: true },
           { quoted: m }
         );
       }
-
       await doReact("✅");
     } catch (e) {
-      console.log("[ REVIVE ERROR ]", e.message);
+      console.log("[ A.P.E.X ] /revive erro:", e);
       await doReact("❌");
-      m.reply("Failed to revive the view once message. It may have expired.");
+      m.reply("Deu erro no /revive. Olha o log do terminal.");
     }
   },
 };

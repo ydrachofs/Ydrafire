@@ -1011,6 +1011,11 @@ const connectApex = async (trigger) => {
     return trueFileName;
   };
 
+  // Mensagem original do cache (proto completo) — o /revive precisa dela,
+  // porque o quotedMessage do contextInfo pode vir sem os campos de download.
+  Apex.loadCachedMessage = async (jid, id) =>
+    id ? store.messages[jid]?.[id] || null : null;
+
   Apex.downloadMediaMessage = async (message) => {
     // Try Baileys v7 high-level download with reupload support first
     const fakeMsg = message.fakeObj || message;
