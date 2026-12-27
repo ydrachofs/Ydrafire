@@ -10,7 +10,7 @@ termux-wake-lock 2>/dev/null || true
 if ! grep -q '^MONGODB=mongodb' .env; then
   echo "AVISO: sem MONGODB no .env — bot roda, mas nao guarda configs/mods/bans."
 fi
-[ -d node_modules ] || npm install --allow-git=all
+[ -d node_modules/mongoose ] || npm install --allow-git=all
 while true; do
   node index.js
   echo "Bot caiu, reiniciando em 5s... (Ctrl+C para parar)"
