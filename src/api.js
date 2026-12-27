@@ -4,7 +4,7 @@
 const http = require('http');
 const store = require('./store');
 
-function startApi({ port, token, getStatus, sendReply, sendMedia, getAutoReply, setAutoReply, getContacts, getGroup, react, poll, location, download, saveCommand, listCommands, ownerKey, deleteMsg }) {
+function startApi({ port, token, getStatus, sendReply, sendMedia, getAutoReply, setAutoReply, getContacts, getGroup, react, poll, location, download, saveCommand, listCommands, ownerKey, deleteMsg, getPersona }) {
   if (!token) console.log('⚠️  API sem token (modo teste). Para uso real, defina API_TOKEN no .env.');
   const server = http.createServer(async (req, res) => {
     res.setHeader('Access-Control-Allow-Origin', '*');
@@ -52,6 +52,10 @@ function startApi({ port, token, getStatus, sendReply, sendMedia, getAutoReply, 
         if (!jid || !total) return send(400, { ok: false, error: 'jid e arquivo obrigatorios' });
         await sendMedia(jid, { data: Buffer.concat(chunks).toString('base64'), type: url.searchParams.get('type') || 'document', caption: url.searchParams.get('caption') || undefined, fileName: url.searchParams.get('fileName') || undefined, mimetype: url.searchParams.get('mimetype') || undefined });
         return send(200, { ok: true });
+      }
+      if (req.method === 'GET' && url.pathname === '/api/persona') {
+        // Persona efetiva (a Muse le isto antes de responder): ?jid= opcional.
+        return send(200, { ok: true, ...(getPersona ? getPersona(url.searchParams.get('jid') || undefined) : { persona: '', global: '', byJid: {} }) });
       }
       if (req.method === 'GET' && url.pathname === '/api/commands') {
         return send(200, { ok: true, commands: listCommands() });

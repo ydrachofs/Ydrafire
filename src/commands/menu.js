@@ -1,1 +1,1 @@
-module.exports = { response: "🤖 *Muse Bot*\n/menu - funções\n/ping - teste\n/saudacoes - saudação\n/antilink on|off\n/antibot on|off\n\nSem comando, conversa comigo normal 😎" };
+module.exports = { response: "🤖 *Muse Bot*\n/menu - funções\n/ping - teste\n/saudacoes - saudação\n/persona <prompt> - troca minha personalidade (só admin)\n/persona - mostra a atual · /persona off - padrão\n/antilink on|off\n/antibot on|off\n\nSem comando, conversa comigo normal 😎" };

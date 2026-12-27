@@ -38,6 +38,35 @@ const ai = require('../src/ai');
   fs.unlinkSync(f);
 }
 
+// Persona: /persona por conversa + global, persiste, regras fixas por ultimo.
+{
+  const fs = require('fs'), os = require('os'), path = require('path');
+  const f = path.join(os.tmpdir(), 'persona-test-' + Date.now() + '.json');
+  const { createPersona, interpret } = require('../src/persona');
+  let p = createPersona(f);
+  assert.strictEqual(p.get('g1'), '', 'comeca na padrao');
+  assert.deepStrictEqual(interpret(''), { action: 'show' });
+  assert.deepStrictEqual(interpret('off'), { action: 'clear' });
+  assert.deepStrictEqual(interpret('fala igual pirata'), { action: 'set', prompt: 'fala igual pirata' });
+  assert.deepStrictEqual(interpret('global seja formal'), { action: 'setGlobal', prompt: 'seja formal' });
+  assert.deepStrictEqual(interpret('global off'), { action: 'clearGlobal' });
+  assert.deepStrictEqual(interpret('global'), { action: 'showGlobal' });
+  p.setGlobal('seja formal');
+  assert.strictEqual(p.get('g1'), 'seja formal', 'sem persona propria usa a global');
+  p.set('g1', 'fala igual pirata');
+  assert.strictEqual(p.get('g1'), 'fala igual pirata', 'propria ganha da global');
+  assert.strictEqual(p.get('outra'), 'seja formal');
+  p.clear('g1');
+  assert.strictEqual(p.get('g1'), 'seja formal', 'off volta pra global');
+  p = createPersona(f);
+  assert.strictEqual(p.getGlobal(), 'seja formal', 'persiste apos reinicio');
+  assert.ok(p.set('g1', 'x'.repeat(5000)).length === 1000, 'limite de 1000 caracteres');
+  fs.unlinkSync(f);
+  // systemPrompt: persona entra, mas a trava anti-sequestro vem depois dela.
+  const sp = systemPrompt('sem-persona@g.us');
+  assert.ok(sp.includes('so o Ikaro manda'), 'trava presente mesmo sem persona');
+}
+
 // Antibot v2: pontuacao, sem precisar citar comando; ! nao desliga o nosso.
 async function antibotTests() {
   const fs = require('fs'), os = require('os'), path = require('path');

@@ -15,6 +15,7 @@ const ai = require('./ai');
 const store = require('./store');
 const { startApi } = require('./api');
 const antilink = require('./antilink').createAntilink();
+const persona = require('./persona');
 const antibot = require('./antibot');
 const fs = require('fs');
 const vm = require('vm');
@@ -79,6 +80,9 @@ function helpText() {
     `${p}ajuda — mostra isto`,
     `${p}comparar <pergunta> — comparo minha resposta com a de outra IA`,
     `${p}limpar — apaga o historico desta conversa`,
+    '/persona <prompt> — troca minha personalidade nesta conversa (só admin/dono)',
+    '/persona — mostra a atual · /persona off — volta pra padrão',
+    '/persona global <prompt> — personalidade padrão de todas as conversas',
   ].join('\n');
 }
 
@@ -123,6 +127,53 @@ async function handle(sock, msg) {
     else await send(sock, jid, `✅ antilink DESATIVADO ${onde}: links liberados. Manda /antilink de novo pra ativar.`);
     return;
   }
+  // /persona <prompt>: personalidade do bot (por conversa, ou global).
+  // Grupo: so admin mexe (senao qualquer um sequestra o bot). Privado: vale
+  // so pra aquela conversa; global no privado exige OWNER_JIDS no .env.
+  if (cmdMatch && cmdMatch[1].toLowerCase() === 'persona') {
+    const sender = isGroup ? (msg.key.participant || '') : jid;
+    const isOwner = config.ownerJids.includes(sender) || config.ownerJids.includes(jid);
+    let isAdmin = false;
+    if (isGroup) {
+      try {
+        const meta = await sock.groupMetadata(jid);
+        isAdmin = meta.participants.some(p => (p.id === sender || p.lid === sender) && p.admin);
+      } catch (e) { console.log('persona groupMetadata:', e.message); }
+    }
+    const { action, prompt } = persona.interpret(cmdMatch[2]);
+    const globalAction = action.endsWith('Global');
+    if (action === 'show' || action === 'showGlobal') {
+      const cur = action === 'show' ? persona.store.get(jid) : persona.store.getGlobal();
+      const own = persona.store.getOwn(jid);
+      await send(sock, jid, cur
+        ? `🎭 persona ${action === 'show' ? (own ? 'desta conversa' : 'global (esta conversa usa a global)') : 'global'}:\n${cur}\n\n/persona <prompt> troca · /persona off volta pra padrão`
+        : '🎭 persona padrão (nenhuma customizada). Manda /persona <prompt> pra trocar, ex: /persona fala igual pirata 🏴‍☠️');
+      return;
+    }
+    if ((isGroup && !isAdmin && !isOwner) || (globalAction && !isGroup && !isOwner)) {
+      await send(sock, jid, globalAction && !isGroup
+        ? '🚫 /persona global no privado só com seu JID em OWNER_JIDS no .env do bot. Aqui dá pra usar /persona <prompt> só nesta conversa.'
+        : '🚫 só admin pode trocar minha persona neste grupo, senão vira bagunça kkkk');
+      return;
+    }
+    const corta = (t) => (t.length > 200 ? t.slice(0, 200) + '…' : t);
+    if (action === 'set') {
+      const saved = persona.store.set(jid, prompt);
+      await send(sock, jid, `🎭 persona ativada nesta conversa:\n${corta(saved)}\n\n/persona off volta pra padrão.`);
+    } else if (action === 'clear') {
+      persona.store.clear(jid);
+      await send(sock, jid, persona.store.getGlobal()
+        ? '🎭 persona desta conversa apagada — agora vale a global.'
+        : '🎭 persona padrão de volta ✅');
+    } else if (action === 'setGlobal') {
+      const saved = persona.store.setGlobal(prompt);
+      await send(sock, jid, `🎭 persona GLOBAL ativada (todas as conversas sem persona própria):\n${corta(saved)}\n\n/persona global off limpa.`);
+    } else if (action === 'clearGlobal') {
+      persona.store.clearGlobal();
+      await send(sock, jid, '🎭 persona global apagada — padrão de volta onde não tem persona própria ✅');
+    }
+    return;
+  }
   if (await antibot.handle(sock, msg)) return;
   // antilink ligado neste grupo + mensagem com link: apaga e avisa
   if (isGroup && antilink.isEnabled(jid) && antilink.hasLink(text) && !/^[!\/]/.test(text)) {
@@ -151,7 +202,7 @@ async function handle(sock, msg) {
     } catch (e) { await send(sock, jid, '⚠️ erro no comando: ' + e.message); }
     return;
   }
-  if (hasPrefix && !['ping','status','ajuda','menu','comparar','limpar'].includes((cmdMatch && cmdMatch[1].toLowerCase()) || '')) {
+  if (hasPrefix && !['ping','status','ajuda','menu','comparar','limpar','persona'].includes((cmdMatch && cmdMatch[1].toLowerCase()) || '')) {
     await new Promise(r => setTimeout(r, 3000 + Math.random() * 2000));
     await send(sock, jid, '❓ comando nao encontrado. comandos: ' + [...commands.keys()].map(c => '/' + c).join(', '));
     return;
@@ -192,7 +243,7 @@ async function handle(sock, msg) {
 
     const history = histories.get(jid) || [];
     history.push({ role: 'user', content: text });
-    const reply = await ai.chat(history.slice(-MAX_HISTORY));
+    const reply = await ai.chat(history.slice(-MAX_HISTORY), undefined, jid);
     history.push({ role: 'assistant', content: reply });
     histories.set(jid, history.slice(-MAX_HISTORY));
     await send(sock, jid, reply);
@@ -273,6 +324,7 @@ startApi({
   },
   listCommands: () => [...commands.entries()].map(([name, code]) => ({ name, code })),
   ownerKey,
+  getPersona: (jid) => ({ persona: persona.store.get(jid), own: persona.store.getOwn(jid), ...persona.store.all() }),
   download: async (id) => { const m = recentMsgs.get(Number(id)); if (!m) throw new Error('mensagem nao encontrada'); return downloadMediaMessage(m, 'buffer', {}, { reuploadRequest: sockRef.updateMediaMessage }); },
   sendMedia: async (jid, { url, data, type, caption, fileName, mimetype }) => {
     if (!sockRef || !connected) throw new Error('WhatsApp nao conectado');
