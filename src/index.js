@@ -58,6 +58,10 @@ function textOf(msg) {
     m.extendedTextMessage?.text ||
     m.imageMessage?.caption ||
     m.videoMessage?.caption ||
+    m.buttonsMessage?.contentText ||
+    m.templateMessage?.hydratedTemplate?.hydratedContentText ||
+    m.listMessage?.description ||
+    m.interactiveMessage?.body?.text ||
     (m.audioMessage ? '[audio]' : '') ||
     (m.imageMessage ? '[foto]' : '') ||
     (m.videoMessage ? '[video]' : '') ||
@@ -90,12 +94,15 @@ async function handle(sock, msg) {
   const isGroup = jid.endsWith('@g.us');
 
   const text = textOf(msg);
-  if (!text) return;
+  // Sem texto (botao/lista/reacao de outro bot) ainda passa pelo antibot.
+  if (!text) { await antibot.handle(sock, msg).catch(() => {}); return; }
   const hasPrefix = /^\//.test(text); // so / e nosso, ! e de outro bot
   const added = store.add({ jid, msgId: msg.key.id, name: msg.pushName || jid.split('@')[0], isGroup, direction: 'in', text, handled: hasPrefix }); // prefixo = bot responde, Muse nao acorda
   if (!added) return; // duplicada
   recentMsgs.set(added.id, msg); if (recentMsgs.size > 200) recentMsgs.delete(recentMsgs.keys().next().value);
-  const cmdMatch = text.match(/^[!\/]([a-z0-9_-]+)\s*(.*)$/i);
+  // So / e nosso prefixo: !comando e de outro bot (antibot registra pra
+  // detectar a resposta dele, mas a gente nao responde nem alterna nada).
+  const cmdMatch = text.match(/^\/([a-z0-9_-]+)\s*(.*)$/i);
   // /antilink (ou /antlink): alterna liga/desliga nesta conversa.
   // Mandar de novo com ele ativo desliga, e vice-versa. /antilink on|off define direto.
   // No grupo so admin mexe; o estado fica salvo e sobrevive a reinicio do bot.

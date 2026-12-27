@@ -38,7 +38,53 @@ const ai = require('../src/ai');
   fs.unlinkSync(f);
 }
 
+// Antibot v2: pontuacao, sem precisar citar comando; ! nao desliga o nosso.
+async function antibotTests() {
+  const fs = require('fs'), os = require('os'), path = require('path');
+  process.env.ANTIBOT_STATE_FILE = path.join(os.tmpdir(), 'antibot-test-' + Date.now() + '.json');
+  delete require.cache[require.resolve('../src/antibot')];
+  const antibot = require('../src/antibot');
+  const sent = [];
+  const sock = {
+    groupMetadata: async () => ({ participants: [{ id: 'admin@lid', admin: 'admin' }] }),
+    sendMessage: async (jid, content) => { sent.push(content); },
+  };
+  const G = '123@g.us';
+  const msg = (who, text, id, extra = {}) => ({
+    key: { remoteJid: G, participant: who, id, fromMe: false },
+    message: extra.message || { conversation: text },
+    messageTimestamp: Math.floor(Date.now() / 1000),
+  });
+  // admin liga com /antbot (alias); nao-admin nao desliga; !antibot nao alterna
+  assert.strictEqual(await antibot.handle(sock, msg('admin@lid', '/antbot on', 'A1')), true);
+  assert.ok(sent.at(-1).text.includes('ATIVADO'));
+  await antibot.handle(sock, msg('vitinho@lid', '/antibot off', 'A2'));
+  assert.ok(sent.at(-1).text.includes('só admin'), 'nao-admin nao desliga');
+  assert.strictEqual(await antibot.handle(sock, msg('vitinho@lid', '!antibot', 'A3')), false, '! e do outro bot');
+  // outro bot responde sem citar, logo apos !comando, texto cara de bot
+  await antibot.handle(sock, msg('vitinho@lid', '!menu', 'A4'));
+  sent.length = 0;
+  const botMsg = msg('deusebu@lid', '- _✅ • O recurso foi ativado com sucesso no grupo_', 'BAE5ABCDEF123456');
+  assert.strictEqual(await antibot.handle(sock, botMsg), true, 'detecta sem citacao');
+  assert.ok(sent.some(c => c.delete), 'apaga a mensagem do outro bot');
+  // marcado: tudo dele apaga dai em diante
+  sent.length = 0;
+  assert.strictEqual(await antibot.handle(sock, msg('deusebu@lid', 'oi', 'B1')), true);
+  assert.ok(sent.some(c => c.delete), 'marcado apaga sempre');
+  // humano conversando normal nao apaga
+  sent.length = 0;
+  assert.strictEqual(await antibot.handle(sock, msg('kaivyn@lid', 'kkkkk que isso mano', 'C1')), false);
+  assert.ok(!sent.some(c => c.delete), 'humano nao apaga');
+  // mensagem de botoes de outro bot apaga
+  sent.length = 0;
+  const btn = msg('outrobot@lid', '', 'D1', { message: { buttonsMessage: { contentText: 'escolha' } } });
+  await antibot.handle(sock, msg('kaivyn@lid', '!play x', 'D0'));
+  assert.strictEqual(await antibot.handle(sock, btn), true, 'botao/lista detecta');
+  fs.unlinkSync(process.env.ANTIBOT_STATE_FILE);
+}
+
 (async () => {
+  await antibotTests();
   const r = await ai.chat([{ role: 'user', content: 'oi' }]);
   assert.strictEqual(r, 'oi, sou a Muse!');
   assert.strictEqual(lastBody.messages[0].role, 'system');
