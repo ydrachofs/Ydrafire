@@ -3,6 +3,25 @@ import axios from "axios";
 import path from "path";
 import { pathToFileURL } from "url";
 import os from "os";
+// Velocidade do /menu: lista de comandos e video em cache na memoria.
+// Antes: reimportava todos os plugins e baixava o video da URL a cada /menu.
+let menuCache = null; // { formattedCommands, totalCmds, at }
+const menuVideoCache = new Map(); // url -> Buffer
+async function getMenuVideo(url) {
+  if (!url) return null;
+  if (menuVideoCache.has(url)) return menuVideoCache.get(url);
+  try {
+    const res = await axios.get(url, { responseType: "arraybuffer", timeout: 15000 });
+    const buf = Buffer.from(res.data);
+    if (buf.length) menuVideoCache.set(url, buf);
+    return buf.length ? buf : null;
+  } catch {
+    return null;
+  }
+}
+// Pre-carrega o video padrao em background na subida do bot.
+setTimeout(() => { getMenuVideo(global.botVideo).catch(() => {}); }, 3000).unref?.();
+
 let mergedCommands = [
   "help",
   "h",
@@ -150,6 +169,7 @@ export default {
 
           const parts = [
             `⚡ *Atlas — System Status*`,
+            `👑 *Creator :* A.P.E.X`,
             ``,
             `👤 *User :* ${pushName}`,
             `🤖 *Bot Status :* Online ✅`,
@@ -181,25 +201,25 @@ export default {
       case "sc":
         await doReact("🧣");
         let repoInfo = await axios.get(
-          "https://api.github.com/repos/FantoX/Atlas-MD",
+          "https://api.github.com/repos/ydrachofs/Ydrafire",
         );
         let repo = repoInfo.data;
         let txt = `            🧣 *${botName}'s Script* 🧣\n\n*🎀 Total Forks:* ${
           repo.forks_count
         }\n*⭐ Total Stars:* ${repo.stargazers_count}\n*📜 License:* ${
-          repo.license.name
+          repo.license?.name || "MIT"
         }\n*📁 Repo Size:* ${(repo.size / 1024).toFixed(
           2,
         )} MB\n*📅 Last Updated:* ${repo.updated_at}\n\n*🔗 Repo Link:* ${
           repo.html_url
-        }\n\n❝ Dont forget to give a Star ⭐ to the repo. It's made with restless hardwork by *Team ATLAS*. ❞\n\n*©️ Team ATLAS- ${new Date().getFullYear()}*`;
+        }\n\n❝ Dont forget to give a Star ⭐ to the repo. It's made with restless hardwork by *A.P.E.X*. ❞\n\n*©️ A.P.E.X- ${new Date().getFullYear()}*`;
         Atlas.sendMessage(m.from, { image: pic, caption: txt }, { quoted: m });
         break;
 
       case "support":
       case "supportgc":
         await doReact("🔰");
-        let txt2 = `              🧣 *Support Group* 🧣\n\n*${botName}* is an open source project, and we are always happy to help you.\n\n*Link:* ${suppL}\n\n*Note:* Please don't spam in the group, and don't message *Admins directly* without permission. Ask for help inside *Group*.\n\n*Thanks for using Atlas.*`;
+        let txt2 = `              🧣 *Support Group* 🧣\n\n*${botName}* is an open source project, and we are always happy to help you.\n\n*Link:* ${suppL}\n\n*Note:* Please don't spam in the group, and don't message *Admins directly* without permission. Ask for help inside *Group*.\n\n*Thanks for using Atlas — by A.P.E.X.*`;
         Atlas.sendMessage(m.from, { image: pic, caption: txt2 }, { quoted: m });
         break;
 
@@ -207,7 +227,7 @@ export default {
       case "h":
       case "menu":
         await doReact("☃️").catch(() => {});
-        await Atlas.sendPresenceUpdate("composing", m.from).catch(() => {});
+        Atlas.sendPresenceUpdate("composing", m.from).catch(() => {});
         async function readUniqueCommands(dirPath) {
           const allCommands = [];
 
@@ -299,18 +319,24 @@ export default {
         const upS = upSec % 60;
         const uptimeStr = `${upH}h ${upM}m ${upS}s`;
 
-        const pluginsDir = path.join(process.cwd(), "Plugins");
-        const allCommands = await readUniqueCommands(pluginsDir);
-        const totalCmds = allCommands.reduce(
-          (acc, arr) => acc + arr.length - 1,
-          0,
-        );
-        const formattedCommands = formatCommands(allCommands);
+        let formattedCommands, totalCmds;
+        if (menuCache && Date.now() - menuCache.at < 300_000) {
+          ({ formattedCommands, totalCmds } = menuCache);
+        } else {
+          const pluginsDir = path.join(process.cwd(), "Plugins");
+          const allCommands = await readUniqueCommands(pluginsDir);
+          totalCmds = allCommands.reduce(
+            (acc, arr) => acc + arr.length - 1,
+            0,
+          );
+          formattedCommands = formatCommands(allCommands);
+          menuCache = { formattedCommands, totalCmds, at: Date.now() };
+        }
 
         var helpText = [
           `ᴋᴏɴɴɪᴄʜɪᴡᴀ *${pushName}* ꜱᴇɴᴘᴀɪ 👋`,
           `ɪ ᴀᴍ *${botName}*, ᴀ ᴡʜᴀᴛꜱᴀᴘᴘ ʙᴏᴛ`,
-          `ᴅᴇᴠᴇʟᴏᴘᴇᴅ ʙʏ *ᴛᴇᴀᴍ ᴀᴛʟᴀꜱ* 🌸`,
+          `ᴅᴇᴠᴇʟᴏᴘᴇᴅ ʙʏ *ᴀ.ᴘ.ᴇ.x* 🌸`,
           ``,
           `🎀 *ᴘʀᴇꜰɪx* : \`${prefix}\``,
           `📦 *ᴄᴏᴍᴍᴀɴᴅꜱ* : *${totalCmds}* ᴀᴠᴀɪʟᴀʙʟᴇ`,
@@ -320,13 +346,15 @@ export default {
           ``,
           `*ꜱᴜᴘᴘᴏʀᴛ ɢʀᴏᴜᴘ:* \`${prefix}support\``,
           ``,
-          `ᴘᴏᴡᴇʀᴇᴅ ʙʏ: © *ɪᴋᴀʀᴏ*`,
+          `ᴘᴏᴡᴇʀᴇᴅ ʙʏ: © *ᴀ.ᴘ.ᴇ.x*`,
         ].join("\n");
 
         try {
+          const videoBuf = await getMenuVideo(botVideo);
+          if (!videoBuf) throw new Error("video do menu indisponivel");
           await Atlas.sendMessage(
             m.from,
-            { video: { url: botVideo }, gifPlayback: true, caption: helpText },
+            { video: videoBuf, gifPlayback: true, caption: helpText },
             { quoted: m },
           );
         } catch (e) {

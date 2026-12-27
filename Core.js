@@ -34,11 +34,40 @@ const floodLimiter = new SlidingWindowLimiter({
   windowMs: envPositiveInt("ANTISPAM_WINDOW_MS", 10_000),
 });
 const prefix = global.prefa;
+
+// Velocidade: QuickDB uma vez so (antes era criado a cada mensagem).
+const db = new QuickDB({ driver: new JSONDriver() });
+
+// Velocidade: metadata do grupo em cache com refresh em background.
+// Antes: groupMetadata() (rede) aguardado em TODA mensagem de grupo.
+const groupMetaCache = new Map(); // jid -> { data, at }
+const GROUP_META_FRESH_MS = 15_000;
+async function getGroupMetadata(Atlas, jid) {
+  const hit = groupMetaCache.get(jid);
+  if (hit) {
+    if (Date.now() - hit.at > GROUP_META_FRESH_MS) {
+      hit.at = Date.now(); // evita refresh duplicado
+      Atlas.groupMetadata(jid)
+        .then((data) => groupMetaCache.set(jid, { data, at: Date.now() }))
+        .catch(() => {});
+    }
+    return hit.data;
+  }
+  const data = await Atlas.groupMetadata(jid).catch(() => ({}));
+  if (data && data.participants) groupMetaCache.set(jid, { data, at: Date.now() });
+  return data;
+}
+
+// Velocidade: status do bot no maximo 1x a cada 5 min, sem aguardar.
+let lastStatusAt = 0;
+function setStatusThrottled(Atlas, text) {
+  const now = Date.now();
+  if (now - lastStatusAt < 300_000) return;
+  lastStatusAt = now;
+  Promise.resolve(Atlas.setStatus(text)).catch(() => {});
+}
 export default async (Atlas, m, commands, chatUpdate) => {
   try {
-    const jsonDriver = new JSONDriver();
-    const db = new QuickDB({ driver: jsonDriver });
-
     let { type, isGroup, sender, from } = m;
     let body =
       type == "buttonsResponseMessage"
@@ -66,9 +95,7 @@ export default async (Atlas, m, commands, chatUpdate) => {
                   ? body
                   : "";
 
-    const metadata = m.isGroup
-      ? await Atlas.groupMetadata(from).catch(() => ({}))
-      : {};
+    const metadata = m.isGroup ? await getGroupMetadata(Atlas, from) : {};
     const pushname = m.pushName || "NO name";
     const participants = m.isGroup ? metadata.participants || [] : [sender];
     const quoted = m.quoted ? m.quoted : m;
@@ -151,14 +178,13 @@ export default async (Atlas, m, commands, chatUpdate) => {
       .toLowerCase();
     const groupName = m.isGroup ? metadata.subject : "";
     const isintegrated = () => isCreator; // compat: dono = Ikaro
-    async function doReact(emoji) {
-      let reactm = {
-        react: {
-          text: emoji,
-          key: m.key,
-        },
-      };
-      await Atlas.sendMessage(m.from, reactm);
+    // Reacao e cosmetica: dispara em background para nao atrasar a resposta
+    // (antes cada comando esperava a reacao voltar da rede antes de responder).
+    function doReact(emoji) {
+      Atlas.sendMessage(m.from, { react: { text: emoji, key: m.key } }).catch(
+        () => {},
+      );
+      return Promise.resolve();
     }
     const cmdName = response
       .slice(prefix.length)
@@ -218,14 +244,25 @@ export default async (Atlas, m, commands, chatUpdate) => {
 
     // ----------------------------- System Configuration (Do not modify this part) ---------------------------- //
 
-    const isbannedUser = await checkBan(m.sender);
-    const modcheck = await checkMod(m.sender);
-    const isBannedGroup = await checkBanGroup(m.from);
-    const isAntilinkOn = await checkAntilink(m.from);
-    const isAntispamOn = m.isGroup ? await checkAntispam(m.from) : false;
-    const isPmChatbotOn = await checkPmChatbot();
-    const isGroupChatbotOn = await checkGroupChatbot(m.from);
-    const botWorkMode = await getBotMode();
+    const [
+      isbannedUser,
+      modcheck,
+      isBannedGroup,
+      isAntilinkOn,
+      isAntispamOn,
+      isPmChatbotOn,
+      isGroupChatbotOn,
+      botWorkMode,
+    ] = await Promise.all([
+      checkBan(m.sender),
+      checkMod(m.sender),
+      checkBanGroup(m.from),
+      checkAntilink(m.from),
+      m.isGroup ? checkAntispam(m.from) : false,
+      checkPmChatbot(),
+      checkGroupChatbot(m.from),
+      getBotMode(),
+    ]);
 
     if (isCmd || icmd) {
       if (botWorkMode == "private") {
@@ -475,7 +512,7 @@ export default async (Atlas, m, commands, chatUpdate) => {
     const uptime = () => formatTime(process.uptime());
 
     let upTxt = `〘  ${botName} Personal Edition  〙    ⚡ Uptime: ${uptime()}`;
-    Atlas.setStatus(upTxt);
+    setStatusThrottled(Atlas, upTxt);
 
     if (!icmd || typeof cmd.start !== "function") return;
     await cmd.start(Atlas, m, {

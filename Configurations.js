@@ -26,7 +26,8 @@ global.pickKey = (keys) => {
 
 // Dono principal: Ikaro. MODS no .env pode ADICIONAR outros donos/mods,
 // mas nunca remove o Ikaro.
-global.ownerName = "Ikaro";
+global.ownerName = "A.P.E.X";
+global.creatorName = "A.P.E.X";
 const IKARO_LID = "174672746430610";
 const extraOwners = parseKeys(process.env.MODS).map((v) => v.replace(/[^0-9]/g, "")).filter(Boolean);
 global.owner = [...new Set([IKARO_LID, ...extraOwners])];
@@ -40,7 +41,8 @@ global.sessionId = stripEnv(process.env.SESSION_ID, "ok");
 // /menu (e todo comando com /) ser ignorado em silencio. "!" e de outro bot.
 global.prefa = "/";
 global.packname = stripEnv(process.env.PACKNAME, `Atlas Bot`);
-global.author = stripEnv(process.env.AUTHOR, "by: Ikaro");
+// Criador fixo nos textos/figurinhas: A.P.E.X (ignora AUTHOR antigo do .env)
+global.author = "by: A.P.E.X";
 global.port = stripEnv(process.env.PORT, "10000");
 // Login sem QR: numero do bot com DDI (so digitos). Se definido e a sessao
 // ainda nao estiver registrada, o codigo de pareamento aparece no terminal.
