@@ -15,6 +15,7 @@ const ai = require('./ai');
 const store = require('./store');
 const { startApi } = require('./api');
 const relay = require('./relay');
+const antilink = require('./antilink').createAntilink();
 const fs = require('fs');
 const vm = require('vm');
 const crypto = require('crypto');
@@ -95,15 +96,35 @@ async function handle(sock, msg) {
   if (!added) return; // duplicada
   recentMsgs.set(added.id, msg); if (recentMsgs.size > 200) recentMsgs.delete(recentMsgs.keys().next().value);
   relay.publish(added);
-  // comandos salvos no bot (aba Comandos): resposta instantanea, sem acordar a Muse
-  // antilink: se o comando antlink existe e a mensagem de grupo tem link, apaga e avisa
-  if (isGroup && (commands.has('antilink') || commands.has('antlink')) && /https?:\/\/|chat\.whatsapp\.com|\.com\b|\.net\b/i.test(text) && !/^[!\/]/.test(text)) {
+  const cmdMatch = text.match(/^[!\/]([a-z0-9_-]+)\s*(.*)$/i);
+  // /antilink (ou /antlink): alterna liga/desliga nesta conversa.
+  // Mandar de novo com ele ativo desliga, e vice-versa. /antilink on|off define direto.
+  // No grupo so admin mexe; o estado fica salvo e sobrevive a reinicio do bot.
+  if (cmdMatch && ['antilink', 'antlink'].includes(cmdMatch[1].toLowerCase())) {
+    if (isGroup) {
+      const sender = msg.key.participant || '';
+      let isAdmin = false;
+      try {
+        const meta = await sock.groupMetadata(jid);
+        isAdmin = meta.participants.some(p => (p.id === sender || p.lid === sender) && p.admin);
+      } catch (e) { console.log('antilink groupMetadata:', e.message); }
+      if (!isAdmin) { await send(sock, jid, '🚫 só admin pode ligar/desligar o antilink neste grupo.'); return; }
+    }
+    const on = antilink.apply(jid, cmdMatch[2]);
+    const onde = isGroup ? 'neste grupo' : 'neste chat';
+    if (on === null) await send(sock, jid, `uso: /antilink (alterna), /antilink on ou /antilink off — agora ele está ${antilink.isEnabled(jid) ? 'ATIVADO' : 'DESATIVADO'} ${onde}.`);
+    else if (on) await send(sock, jid, `🚫 antilink ATIVADO ${onde}: links serão apagados! Manda /antilink de novo pra desativar.`);
+    else await send(sock, jid, `✅ antilink DESATIVADO ${onde}: links liberados. Manda /antilink de novo pra ativar.`);
+    return;
+  }
+  // antilink ligado neste grupo + mensagem com link: apaga e avisa
+  if (isGroup && antilink.isEnabled(jid) && antilink.hasLink(text) && !/^[!\/]/.test(text)) {
     try { await sock.sendMessage(jid, { delete: msg.key }); } catch (e) {}
     await send(sock, jid, '🚫 link apagado! antilink ativado neste grupo.');
     return;
   }
+  // comandos salvos no bot (aba Comandos): resposta instantanea, sem acordar a Muse
   const cmdDelay = () => new Promise(r => setTimeout(r, 3000 + Math.random() * 2000)); // delay 3-5s anti-ban nos comandos salvos
-  const cmdMatch = text.match(/^[!\/]([a-z0-9_-]+)\s*(.*)$/i);
   if (cmdMatch && commands.has(cmdMatch[1].toLowerCase())) {
     const code = commands.get(cmdMatch[1].toLowerCase());
     const resp = code.match(/response:\s*("(?:[^"\\]|\\.)*")/);

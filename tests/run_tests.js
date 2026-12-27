@@ -20,6 +20,24 @@ global.fetch = async (url, opts) => {
 };
 const ai = require('../src/ai');
 
+// Antilink: /antilink alterna liga/desliga, on/off define, estado persiste.
+{
+  const fs = require('fs'), os = require('os'), path = require('path');
+  const f = path.join(os.tmpdir(), 'antilink-test-' + Date.now() + '.json');
+  const { createAntilink } = require('../src/antilink');
+  let a = createAntilink(f);
+  assert.strictEqual(a.apply('g1', ''), true, '1a vez liga');
+  assert.strictEqual(a.apply('g1', ''), false, '2a vez desliga');
+  assert.strictEqual(a.apply('g1', ''), true, '3a vez liga de novo');
+  assert.strictEqual(a.apply('g1', 'off'), false);
+  assert.strictEqual(a.apply('g1', 'on'), true);
+  assert.strictEqual(a.isEnabled('outro-grupo'), false, 'estado por conversa');
+  a = createAntilink(f);
+  assert.strictEqual(a.isEnabled('g1'), true, 'persiste apos reinicio');
+  assert.ok(a.hasLink('entra www.exemplo.com ai') && !a.hasLink('oi gente'));
+  fs.unlinkSync(f);
+}
+
 (async () => {
   const r = await ai.chat([{ role: 'user', content: 'oi' }]);
   assert.strictEqual(r, 'oi, sou a Muse!');

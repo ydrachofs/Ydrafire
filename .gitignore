@@ -2,3 +2,4 @@ node_modules/
 auth/
 .env
 data.json
+antilink-state.json
