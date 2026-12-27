@@ -14,7 +14,7 @@ import {
   checkAntidelete,
   delAntidelete,
   checkMod,
-} from "../System/MongoDB/MongoDb_Core.js";
+} from "../System/Database_Core.js";
 
 const mergedCommands = [
   "admins",

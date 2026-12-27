@@ -1,7 +1,7 @@
 {
   "name": "muse-whatsapp-bot",
   "version": "4.1.0",
-  "description": "Bot de WhatsApp da Muse (base Atlas-MD, MIT) adaptado p/ Termux \u2014 prefixo /",
+  "description": "Bot de WhatsApp da Muse (base Atlas-MD, MIT) adaptado p/ Termux — prefixo /",
   "type": "module",
   "main": "index.js",
   "scripts": {
@@ -39,8 +39,6 @@
     "chalk": "^5.6.2",
     "cheerio": "^1.2.0",
     "child_process": "^1.0.2",
-    "discord-mongoose-economy": "^1.2.0",
-    "discord-xp": "^1.1.16",
     "discord.js": "^14.26.0",
     "dotenv": "^17.3.1",
     "express": "^5.2.1",
@@ -59,7 +57,6 @@
     "human-readable": "^0.2.1",
     "jimp": "^0.16.1",
     "moment-timezone": "^0.6.1",
-    "mongoose": "^9.3.3",
     "node-id3": "^0.2.9",
     "openai": "^6.33.0",
     "path": "^0.12.7",

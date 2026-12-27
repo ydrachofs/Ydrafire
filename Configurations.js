@@ -30,7 +30,6 @@ if (!gg) {
 }
 
 global.owner = gg.split(",");
-global.mongodb = process.env.MONGODB || "mongodb://localhost:27017/atlas";
 global.sessionId = stripEnv(process.env.SESSION_ID, "ok");
 global.prefa = stripEnv(process.env.PREFIX, "/");
 global.packname = stripEnv(process.env.PACKNAME, `Atlas Bot`);
@@ -65,6 +64,4 @@ Object.defineProperty(global, "tenorApiKey", {
   configurable: true,
 });
 
-export default {
-  mongodb: global.mongodb,
-};
+export default {};

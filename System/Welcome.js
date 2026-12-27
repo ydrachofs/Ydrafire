@@ -1,4 +1,4 @@
-import { checkWelcome } from "./MongoDB/MongoDb_Core.js";
+import { checkWelcome } from "./Database_Core.js";
 
 export default async (Atlas, anu) => {
   try {

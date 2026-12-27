@@ -9,7 +9,7 @@ import {
   downloadMediaMessage,
   jidDecode,
 } from "@whiskeysockets/baileys";
-import MongoAuth from "./System/MongoAuth/MongoAuth.js";
+import LocalAuth from "./System/LocalAuth.js";
 import fs from "fs";
 import figlet from "figlet";
 import { join } from "path";
@@ -100,14 +100,13 @@ import welcomeLeft from "./System/Welcome.js";
 import { readcommands, commands } from "./System/ReadCommands.js";
 import core from "./Core.js";
 commands.prefix = global.prefa;
-import mongoose from "mongoose";
 import qrcode from "qrcode";
 import qrcodeTerminal from "qrcode-terminal";
 import {
   getPluginURLs,
   checkAntidelete,
   checkMod,
-} from "./System/MongoDB/MongoDb_Core.js";
+} from "./System/Database_Core.js";
 import chalk from "chalk";
 
 app.use(express.json());
@@ -238,7 +237,6 @@ const store = {
 let QR_GENERATE = "invalid";
 let status = "initializing";
 let AtlasSocket = null; // module-level reference for pairing API
-let mongoAuth; // module-level so the GC/sync interval can access it
 let clearAuthState = null;
 let startPromise = null;
 let restartTimer = null;
@@ -252,8 +250,6 @@ let healthProbeFailures = 0;
 let healthProbeRunning = false;
 let stableConnectionTimer = null;
 let shuttingDown = false;
-let periodicSyncPromise = null;
-let sessionSyncPaused = false;
 
 const KEEP_ALIVE_INTERVAL_MS = 25_000;
 const WATCHDOG_INTERVAL_MS =
@@ -379,8 +375,6 @@ const scheduleReconnect = (
     try {
       await closeActiveSocket(`Reconnecting: ${reason}`);
       if (shouldClearAuth && clearAuthState) {
-        sessionSyncPaused = true;
-        await periodicSyncPromise;
         await clearAuthState();
       }
 
@@ -396,8 +390,6 @@ const scheduleReconnect = (
       scheduleReconnect(`reconnect cycle failed: ${err.message}`, {
         clearAuth: shouldClearAuth,
       });
-    } finally {
-      sessionSyncPaused = false;
     }
   }, delay);
 };
@@ -442,17 +434,7 @@ const connectAtlas = async (trigger) => {
   }
   // ────────────────────────────────────────────────────────────────────────
 
-  try {
-    await mongoose.connect(mongodb, { serverSelectionTimeoutMS: 5000 });
-    console.log(chalk.green(`[ ATLAS ] MongoDB connected ✓`));
-  } catch (err) {
-    console.error(
-      chalk.redBright(`[ EXCEPTION ] MongoDB error: ${err.message}`),
-    );
-  }
-  const nextMongoAuth = new MongoAuth(sessionId);
-  const { state, saveCreds, clearState } = await nextMongoAuth.init();
-  mongoAuth = nextMongoAuth;
+  const { state, saveCreds, clearState } = await new LocalAuth(sessionId).init();
   clearAuthState = clearState;
   console.log(
     figlet.textSync("ATLAS", {
@@ -1093,27 +1075,6 @@ const GC_INTERVAL_MINUTES = Math.max(
   1,
   parseInt(process.env.GC_INTERVAL_MINUTES || "30", 10),
 );
-// Periodic MongoDB session sync — runs at the same interval as GC
-const runPeriodicSync = async () => {
-  if (sessionSyncPaused || !mongoAuth || periodicSyncPromise) {
-    return periodicSyncPromise;
-  }
-
-  periodicSyncPromise = mongoAuth
-    .pushToMongoDB()
-    .then(() => console.log(chalk.cyan(`[ ATLAS ] Session synced to MongoDB`)))
-    .catch((err) =>
-      console.error(
-        chalk.redBright(`[ ATLAS ] MongoDB session sync error: ${err.message}`),
-      ),
-    )
-    .finally(() => {
-      periodicSyncPromise = null;
-    });
-
-  return periodicSyncPromise;
-};
-
 const runWatchdog = async () => {
   if (shuttingDown || healthProbeRunning) return;
 
@@ -1225,7 +1186,6 @@ if (typeof global.gc === "function") {
           `[ ATLAS ] Garbage collection triggered (interval: ${GC_INTERVAL_MINUTES}m)`,
         ),
       );
-      await runPeriodicSync();
     },
     GC_INTERVAL_MINUTES * 60 * 1000,
   );
@@ -1238,13 +1198,7 @@ if (typeof global.gc === "function") {
   console.warn(
     "[ ATLAS ] GC not available. Start the bot with 'npm start' to enable garbage collection.",
   );
-  // Still run session sync even without GC.
-  maintenanceTimer = setInterval(
-    () => {
-      void runPeriodicSync();
-    },
-    GC_INTERVAL_MINUTES * 60 * 1000,
-  );
+  maintenanceTimer = setInterval(() => {}, GC_INTERVAL_MINUTES * 60 * 1000);
 }
 
 const shutdown = async (signal) => {
@@ -1259,12 +1213,7 @@ const shutdown = async (signal) => {
   clearInterval(maintenanceTimer);
   clearStableConnectionTimer();
 
-  await Promise.race([
-    runPeriodicSync(),
-    new Promise((resolve) => setTimeout(resolve, 10_000)),
-  ]);
   await closeActiveSocket(`Process shutdown: ${signal}`);
-  await mongoose.disconnect().catch(() => {});
   process.exit(0);
 };
 

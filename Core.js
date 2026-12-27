@@ -5,7 +5,6 @@ import axios from "axios";
 import { GoogleGenAI } from "@google/genai";
 import { getGeminiConfig, GEMINI_MODEL } from "./System/__system_prompt.js";
 import { QuickDB, JSONDriver } from "quick.db";
-import Levels from "discord-xp";
 import {
   checkBan,
   checkMod,
@@ -15,9 +14,8 @@ import {
   checkBanGroup,
   checkAntilink,
   checkGroupChatbot,
-} from "./System/MongoDB/MongoDb_Core.js";
+} from "./System/Database_Core.js";
 const prefix = global.prefa;
-global.Levels = Levels;
 export default async (Atlas, m, commands, chatUpdate) => {
   try {
     const jsonDriver = new JSONDriver();

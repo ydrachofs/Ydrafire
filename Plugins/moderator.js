@@ -17,9 +17,9 @@ import {
   banGroup,
   checkBanGroup,
   unbanGroup,
-} from "../System/MongoDB/MongoDb_Core.js";
+} from "../System/Database_Core.js";
 
-import { userData, groupData } from "../System/MongoDB/MongoDB_Schema.js";
+import { userData, groupData } from "../System/LocalDB.js";
 
 const mergedCommands = [
   "addmod",

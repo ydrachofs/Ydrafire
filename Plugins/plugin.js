@@ -8,7 +8,7 @@ import {
   delPlugin,
   getAllPlugins,
   checkMod,
-} from "../System/MongoDB/MongoDb_Core.js";
+} from "../System/Database_Core.js";
 
 const mergedCommands = ["install", "uninstall", "plugins", "pluginlist"];
 export default {
