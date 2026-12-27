@@ -4,7 +4,10 @@ const file = path.join(__dirname, '..', 'antibot-state.json');
 let state = {}; try { state = JSON.parse(fs.readFileSync(file, 'utf8')); } catch (e) {}
 const save = () => fs.writeFileSync(file, JSON.stringify(state));
 const history = new Map(); const lastCmd = new Map();
+let marked = {}; try { marked = JSON.parse(fs.readFileSync(path.join(__dirname,'..','marked-bots.json'),'utf8')); } catch(e){}
 module.exports = {
+  isMarked: (jid,sender) => (marked[jid]||[]).includes(sender),
+  mark: (jid,sender) => { marked[jid]=marked[jid]||[]; if(!marked[jid].includes(sender)) marked[jid].push(sender); fs.writeFileSync(path.join(__dirname,'..','marked-bots.json'),JSON.stringify(marked)); },
   isEnabled: (jid) => state[jid] === true,
   apply: (jid, arg) => { const a = (arg||'').trim().toLowerCase();
     if (a === 'on' || a === 'ligar') state[jid] = true;

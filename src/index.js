@@ -122,6 +122,16 @@ async function handle(sock, msg) {
     await send(sock, jid, on === null ? 'uso: /antibot (alterna), /antibot on, /antibot off' : on ? '🤖🚫 antibot ATIVADO: outros bots serao detectados e apagados!' : '✅ antibot DESATIVADO');
     return;
   }
+  if (cmdMatch && cmdMatch[1].toLowerCase() === 'marcarbot') {
+    const quoted = msg.message?.extendedTextMessage?.contextInfo?.participant;
+    if (quoted) { antibot.mark(jid, quoted); await send(sock, jid, '🤖🚫 bot marcado! tudo dele sera apagado.'); }
+    else await send(sock, jid, 'responde a mensagem do bot com /marcarbot');
+    return;
+  }
+  if (isGroup && antibot.isMarked(jid, msg.key.participant || jid)) {
+    try { await sock.sendMessage(jid, { delete: msg.key }); } catch(e){}
+    return;
+  }
   if (isGroup && antibot.isEnabled(jid) && !hasPrefix) {
     const pts = antibot.score(msg.key.participant || jid, text, msg, jid);
     if (pts >= 4) { try { await sock.sendMessage(jid, { delete: msg.key }); } catch (e) {} await send(sock, jid, '🤖🚫 bot detectado e mensagem apagada!'); return; }
