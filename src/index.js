@@ -14,7 +14,6 @@ process.on('unhandledRejection', (e) => console.log('⚠️ erro ignorado:', e &
 const ai = require('./ai');
 const store = require('./store');
 const { startApi } = require('./api');
-const relay = require('./relay');
 const antilink = require('./antilink').createAntilink();
 const fs = require('fs');
 const vm = require('vm');
@@ -95,7 +94,6 @@ async function handle(sock, msg) {
   const added = store.add({ jid, msgId: msg.key.id, name: msg.pushName || jid.split('@')[0], isGroup, direction: 'in', text, handled: hasPrefix }); // prefixo = bot responde, Muse nao acorda
   if (!added) return; // duplicada
   recentMsgs.set(added.id, msg); if (recentMsgs.size > 200) recentMsgs.delete(recentMsgs.keys().next().value);
-  relay.publish(added);
   const cmdMatch = text.match(/^[!\/]([a-z0-9_-]+)\s*(.*)$/i);
   // /antilink (ou /antlink): alterna liga/desliga nesta conversa.
   // Mandar de novo com ele ativo desliga, e vice-versa. /antilink on|off define direto.
@@ -268,7 +266,7 @@ startApi({
   download: async (id) => { const m = recentMsgs.get(Number(id)); if (!m) throw new Error('mensagem nao encontrada'); return downloadMediaMessage(m, 'buffer', {}, { reuploadRequest: sockRef.updateMediaMessage }); },
   sendMedia: async (jid, { url, data, type, caption, fileName, mimetype }) => {
     if (!sockRef || !connected) throw new Error('WhatsApp nao conectado');
-    const media = data ? Buffer.from(data, 'base64') : { url };
+    if (!data && !/^https:\/\//.test(url||'')) throw new Error('url precisa ser https'); const media = data ? Buffer.from(data, 'base64') : { url };
     if (data && media.length > 16 * 1024 * 1024) throw new Error('arquivo maior que 16MB');
     let content;
     if (type === 'image') content = { image: media, caption };
@@ -281,25 +279,3 @@ startApi({
   },
 });
 
-relay.startRelay({ onCommand: async (cmd) => {
-  if (!sockRef || !connected) throw new Error('WhatsApp nao conectado');
-  if (cmd.action === 'reply') {
-    if (cmd.mentions && cmd.mentions.length) { await sockRef.sendMessage(cmd.jid, { text: cmd.text, mentions: cmd.mentions }); store.add({ jid: cmd.jid, name: 'Muse', isGroup: cmd.jid.endsWith('@g.us'), direction: 'out', text: cmd.text }); }
-    else await send(sockRef, cmd.jid, cmd.text);
-  } else if (cmd.action === 'media') {
-    const media = cmd.data ? Buffer.from(cmd.data, 'base64') : { url: cmd.url };
-    let content;
-    if (cmd.type === 'image') content = { image: media, caption: cmd.caption };
-    else if (cmd.type === 'video') content = { video: media, caption: cmd.caption };
-    else if (cmd.type === 'audio') content = { audio: media, mimetype: cmd.mimetype || 'audio/ogg; codecs=opus', ptt: true };
-    else if (cmd.type === 'sticker') content = { sticker: media };
-    else content = { document: media, fileName: cmd.fileName || 'arquivo', caption: cmd.caption };
-    await sockRef.sendMessage(cmd.jid, content);
-    store.add({ jid: cmd.jid, name: 'Muse', isGroup: cmd.jid.endsWith('@g.us'), direction: 'out', text: `[${cmd.type || 'document'}] ${cmd.caption || 'arquivo'}` });
-  }
-} });
-
-start().catch((e) => {
-  console.error('Falha ao iniciar:', e);
-  process.exit(1);
-});

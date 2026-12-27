@@ -3,3 +3,6 @@ auth/
 .env
 data.json
 antilink-state.json
+antilink.json
+owner-key.txt
+ngrok-ssh-key*
