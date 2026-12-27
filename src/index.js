@@ -10,7 +10,7 @@ const {
   downloadMediaMessage,
 } = require('@whiskeysockets/baileys');
 const config = require('./config');
-process.on('unhandledRejection', (e) => console.log('⚠️ erro ignorado:', e && e.message));
+process.on('unhandledRejection', (e) => { const m=e&&e.message; if(m&&m!=='bad-request') console.log('⚠️ erro ignorado:', m); });
 const ai = require('./ai');
 const store = require('./store');
 const { startApi } = require('./api');
@@ -219,7 +219,7 @@ async function handle(sock, msg) {
 
   const p = config.prefix;
   try {
-    await sock.sendPresenceUpdate('composing', jid);
+    await sock.sendPresenceUpdate('composing', jid).catch(() => {});
 
     if (text === `${p}ajuda` || text === `${p}menu`) {
       await send(sock, jid, helpText());
