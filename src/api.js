@@ -4,7 +4,7 @@
 const http = require('http');
 const store = require('./store');
 
-function startApi({ port, token, getStatus, sendReply, sendMedia, getAutoReply, setAutoReply, getContacts, getGroup, react, poll, location, download, saveCommand, listCommands, ownerKey }) {
+function startApi({ port, token, getStatus, sendReply, sendMedia, getAutoReply, setAutoReply, getContacts, getGroup, react, poll, location, download, saveCommand, listCommands, ownerKey, deleteMsg }) {
   if (!token) console.log('⚠️  API sem token (modo teste). Para uso real, defina API_TOKEN no .env.');
   const server = http.createServer(async (req, res) => {
     res.setHeader('Access-Control-Allow-Origin', '*');
@@ -60,7 +60,7 @@ function startApi({ port, token, getStatus, sendReply, sendMedia, getAutoReply, 
         const buf = await download(url.searchParams.get('id'));
         res.writeHead(200, { 'Content-Type': 'application/octet-stream' }); return res.end(buf);
       }
-      if (req.method === 'POST' && ['/api/reply','/api/mode','/api/send-media','/api/react','/api/poll','/api/location','/api/commands','/api/update'].includes(url.pathname)) {
+      if (req.method === 'POST' && ['/api/reply','/api/mode','/api/send-media','/api/react','/api/poll','/api/location','/api/commands','/api/update','/api/delete'].includes(url.pathname)) {
         let body = '';
         for await (const chunk of req) { body += chunk; if (body.length > 24 * 1024 * 1024) return send(413, { ok: false, error: 'corpo muito grande' }); }
         const data = JSON.parse(body || '{}');
@@ -84,6 +84,7 @@ function startApi({ port, token, getStatus, sendReply, sendMedia, getAutoReply, 
           if (ownerKey && req.headers['x-owner-key'] !== ownerKey) return send(403, { ok: false, error: 'chave de dono invalida' });
           const list = await saveCommand(data.name, data.code); return send(200, { ok: true, commands: list });
         }
+        if (url.pathname === '/api/delete') { await deleteMsg(data.id); return send(200, { ok: true }); }
         if (url.pathname === '/api/react') { await react(data.id, data.emoji || '❤️'); return send(200, { ok: true }); }
         if (url.pathname === '/api/poll') { await poll(data.jid, data.name, data.values); return send(200, { ok: true }); }
         if (url.pathname === '/api/location') { await location(data.jid, data.lat, data.lng, data.name); return send(200, { ok: true }); }

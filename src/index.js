@@ -258,6 +258,7 @@ startApi({
     await sockRef.sendMessage(jid, { text, mentions: mentions && mentions.length ? mentions : undefined }, quoted ? { quoted } : undefined);
     store.add({ jid, name: 'Muse', isGroup: jid.endsWith('@g.us'), direction: 'out', text });
   },
+  deleteMsg: async (id) => { const m = recentMsgs.get(Number(id)); if (!m) throw new Error('mensagem nao encontrada'); await sockRef.sendMessage(m.key.remoteJid, { delete: m.key }); },
   react: async (id, emoji) => { const m = recentMsgs.get(Number(id)); if (!m) throw new Error('mensagem nao encontrada'); await sockRef.sendMessage(m.key.remoteJid, { react: { text: emoji, key: m.key } }); },
   poll: async (jid, name, values) => { await sockRef.sendMessage(jid, { poll: { name, values, selectableCount: 1 } }); store.add({ jid, name: 'Muse', isGroup: jid.endsWith('@g.us'), direction: 'out', text: `[enquete] ${name}` }); },
   location: async (jid, lat, lng, name) => { await sockRef.sendMessage(jid, { location: { degreesLatitude: lat, degreesLongitude: lng, name } }); },
