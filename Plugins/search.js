@@ -132,11 +132,12 @@ export default {
         }
         await doReact("📜");
         let search = await yts(text);
+        if (!search.all?.length) return m.reply('❌ Nada encontrado.');
         let thumbnail2 = search.all[0].thumbnail;
         let num = 1;
 
         let txt2 = `*🏮 YouTube Search Engine 🏮*\n\n_🧩 Search Term:_ *${text}*\n\n*📌 Total Results:* *${search.all.length}*\n`;
-        for (let i of search.all) {
+        for (let i of search.all.slice(0,10)) {
           txt2 += `\n_Result:_ *${num++}*\n_🎀 Title:_ *${
             i.title
           }*\n_🔶 Duration:_ *${i.timestamp}*\n_🔷 Link:_ ${i.url}\n\n`;
@@ -144,7 +145,7 @@ export default {
 
         /*let nums =1;
         let sections = [];
-    for (let i of search.all) {
+    for (let i of search.all.slice(0,10)) {
       let list = {
         title: `Result: ${nums++}`,
         rows: [
@@ -167,7 +168,7 @@ export default {
           //sections,
         };
 
-        Atlas.sendMessage(m.from, buttonMessage, { quoted: m });
+        await Atlas.sendMessage(m.from, buttonMessage, { quoted: m });
         break;
 
       case "ringtone":
@@ -179,8 +180,9 @@ export default {
         }
         await doReact("🎶");
         let resultRT = await ringtone(text);
+        if (!resultRT?.length) return m.reply('❌ Nenhum ringtone encontrado.');
         let resultR = resultRT[Math.floor(Math.random() * resultRT.length)];
-        Atlas.sendMessage(
+        await Atlas.sendMessage(
           m.from,
           {
             audio: { url: resultR.audio },
@@ -200,10 +202,19 @@ export default {
         }
         await doReact("🌤");
         const myweather = await axios.get(
-          `https://api.openweathermap.org/data/2.5/weather?q=${text}&units=metric&appid=e409825a497a0c894d2dd975542234b0&language=tr`,
+          `https://wttr.in/${encodeURIComponent(text)}?format=j1&lang=pt`,
         );
+        const cc = myweather.data.current_condition?.[0];
+        const area = myweather.data.nearest_area?.[0];
+        if (!cc) return m.reply("❌ Cidade não encontrada.");
+        let weathertext = `🌤 *Tempo* 🌤
 
-        let weathertext = `           🌤 *Weather Report* 🌤  \n\n🔎 *Search Location:* ${myweather.data.name}\n*💮 Country:* ${myweather.data.sys.country}\n🌈 *Weather:* ${myweather.data.weather[0].description}\n🌡️ *Temperature:* ${myweather.data.main.temp}°C\n❄️ *Minimum Temperature:* ${myweather.data.main.temp_min}°C\n📛 *Maximum Temperature:* ${myweather.data.main.temp_max}°C\n💦 *Humidity:* ${myweather.data.main.humidity}%\n🎐 *Wind:* ${myweather.data.wind.speed} km/h\n`;
+🔎 *Local:* ${area?.areaName?.[0]?.value || text}, ${area?.country?.[0]?.value || ""}
+🌈 *Condição:* ${cc.lang_pt?.[0]?.value || cc.weatherDesc?.[0]?.value}
+🌡️ *Temperatura:* ${cc.temp_C}°C (sensação ${cc.FeelsLikeC}°C)
+💦 *Umidade:* ${cc.humidity}%
+🎐 *Vento:* ${cc.windspeedKmph} km/h
+`;
 
         await Atlas.sendMessage(
           m.from,
@@ -228,9 +239,10 @@ export default {
         }
         await doReact("🧧");
         let gif = await axios.get(
-          `https://tenor.googleapis.com/v2/search?q=${text}&key=${tenorApiKey}&client_key=my_project&limit=8&media_filter=gif`,
+          `https://tenor.googleapis.com/v2/search?q=${encodeURIComponent(text)}&key=${tenorApiKey}&client_key=my_project&limit=8&media_filter=gif`,
         );
-        let resultst = Math.floor(Math.random() * 8);
+        if (!gif.data.results?.length) return m.reply('❌ Nada encontrado (confere TENOR_API_KEY no .env).');
+        let resultst = Math.floor(Math.random() * gif.data.results.length);
         let gifUrl = gif.data.results[resultst].media_formats.gif.url;
 
         let response = await axios.get(gifUrl, {
@@ -239,7 +251,7 @@ export default {
         let buffer = Buffer.from(response.data, "utf-8");
 
         const stickerBuffer2 = await makeSticker(buffer, { pack: packname, author: pushName, type: "full", quality: 60 });
-        Atlas.sendMessage(m.from, { sticker: stickerBuffer2 }, { quoted: m });
+        await Atlas.sendMessage(m.from, { sticker: stickerBuffer2 }, { quoted: m });
         break;
 
       case "gh":
@@ -253,7 +265,7 @@ export default {
         await doReact("📊");
         let GHuserInfo;
         try {
-          const ghRes = await axios.get(`https://api.github.com/users/${text}`);
+          const ghRes = await axios.get(`https://api.github.com/users/${encodeURIComponent(text.trim())}`);
           GHuserInfo = ghRes.data;
         } catch (error) {
           await doReact("❌");
@@ -264,10 +276,10 @@ export default {
         const GhUserPP = GHuserInfo.avatar_url;
         let resText4 = `        *🏮 GitHub User Info 🏮*\n\n_🎀 Username:_ *${GHuserInfo.login}*\n_🧩 Name:_ *${GHuserInfo.name}*\n\n_🧣 Bio:_ *${GHuserInfo.bio}*\n\n_🍁 Total Followers:_ *${GHuserInfo.followers}*\n_🔖 Total Public Repos:_ *${GHuserInfo.public_repos}*\n_📌 Website:_ ${GHuserInfo.blog}\n`;
 
-        Atlas.sendMessage(
+        await Atlas.sendMessage(
           m.from,
           {
-            image: { url: GhUserPP, mimetype: "image/jpeg" },
+            image: { url: GhUserPP },
             caption: resText4,
           },
           { quoted: m },

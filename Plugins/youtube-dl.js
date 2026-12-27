@@ -9,7 +9,6 @@ let mergedCommands = [
   "ytmp4",
   "video",
   "mp4",
-  "video",
 ];
 
 const YT_REGEX =
@@ -17,8 +16,8 @@ const YT_REGEX =
 
 const extractUrl = (text) => {
   if (!text) return null;
-  const match = text.match(YT_REGEX);
-  return match ? match[0] : null;
+  const match = text.match(/https?:\/\/[^\s]+/i);
+  return match && YT_REGEX.test(match[0]) ? match[0] : null;
 };
 
 export default {
@@ -60,7 +59,7 @@ export default {
             const search = await axios.get(
               `https://api-faa.my.id/faa/youtube?q=${encodeURIComponent(query)}`,
             );
-            if (!search.data.status || !search.data.result.length) {
+            if (!search.data.status || !search.data.result?.length) {
               return m.reply("❌ No video found");
             }
 
@@ -81,7 +80,7 @@ export default {
           );
           const videoData = videoRes.data;
 
-          if (!videoData.status) throw new Error("API failed");
+          if (!videoData.status || !videoData.result?.download_url) throw new Error(videoData.message || "API de vídeo falhou");
 
           await Atlas.sendMessage(
             m.from,
@@ -111,7 +110,7 @@ export default {
           );
           const audioData = audioRes.data;
 
-          if (!audioData.status) throw new Error("API failed");
+          if (!audioData.status || !audioData.result?.mp3) throw new Error(audioData.message || "API de áudio falhou");
 
           const {
             title: audioTitle,
@@ -148,7 +147,7 @@ export default {
           );
           const playData = playRes.data;
 
-          if (!playData.status) throw new Error("API failed");
+          if (!playData.status || !playData.result?.mp3) throw new Error(playData.message || "API falhou");
 
           const {
             title: playTitle,
@@ -189,8 +188,8 @@ export default {
           break;
       }
     } catch (err) {
-      console.error("[ EXCEPTION ] Error converting to opus:", err);
-      m.reply(`❌ Error: ${err.message}`);
+      console.error("[ EXCEPTION ] YouTube:", err);
+      await m.reply(`❌ Error: ${err.message}`).catch(() => {}); await doReact("❌").catch(()=>{});
     }
   },
 };

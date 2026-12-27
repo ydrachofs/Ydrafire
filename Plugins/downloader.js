@@ -15,7 +15,7 @@ const TH = /https?:\/\/(www\.)?threads\.(net|com)\/[^\s]+/gi;
 const MG = /https?:\/\/mega\.nz\/[^\s]+/gi;
 const SC = /(?<!\S)https?:\/\/(www\.|on\.)?soundcloud\.com\/[^\s]+(?=\s|$)/gi;
 const SP = /https?:\/\/open\.spotify\.com\/[^\s]+/gi;
-const YT = /https?:\/\/(www\.)?(youtube\.com\/watch\?v=|youtu\.be\/)[^\s]+/gi;
+const YT = /https?:\/\/(www\.|m\.|music\.)?(youtube\.com\/(watch\?v=|shorts\/|live\/)|youtu\.be\/)[^\s]+/gi;
 const SF = /https?:\/\/sfile\.co\/[^\s]+/gi;
 
 /**
@@ -23,7 +23,7 @@ const SF = /https?:\/\/sfile\.co\/[^\s]+/gi;
  */
 const ext = (txt) => {
   if (!txt) return null;
-  const clean = (m) => m?.[0]?.replace(/[.,!?]$/, "");
+  const clean = (m) => m?.[0]?.replace(/[.,!?)\]}>]+$/, "");
   let m = txt.match(TT);
   if (m) return { type: "tt", url: clean(m) };
   m = txt.match(IG);
@@ -68,6 +68,7 @@ const tt = async (url) => {
     `https://tikwm.com/api/?url=${encodeURIComponent(url)}`,
   );
   if (d.code !== 0 || !d.data) throw new Error(d.msg || "TikTok API error");
+  if (!d.data.images?.length && !d.data.play) throw new Error("TikTok sem mídia (privado/removido?)");
   const r = d.data.images?.length
     ? { type: "image", data: d.data.images }
     : { type: "video", data: d.data.play };
@@ -79,8 +80,8 @@ const ig = async (url) => {
     `https://api-faa.my.id/faa/igdl?url=${encodeURIComponent(url)}`,
   );
   if (!d.status || !d.result || !d.result.url)
-    throw new Error(d.message || "Instagram API error");
-  return { urls: d.result.url, isVideo: d.result.metadata?.isVideo };
+    throw new Error(d.result?.msg || d.message || "Instagram API error");
+  return { urls: Array.isArray(d.result.url) ? d.result.url : [d.result.url], isVideo: d.result.metadata?.isVideo };
 };
 
 const pin = async (url) => {
@@ -101,7 +102,8 @@ const fb = async (url) => {
   return d.result.media;
 };
 
-const tw = async (url) => {
+const dead = (name) => async () => { throw new Error(`Provedor de download de ${name} fora do ar no momento. Tenta outro link/plataforma.`); };
+const tw = dead("Twitter/X"); const twOld = async (url) => {
   const { data: d } = await axios.get(
     `https://api.nexray.web.id/downloader/twitter?url=${encodeURIComponent(url)}`,
   );
@@ -110,7 +112,7 @@ const tw = async (url) => {
   return { type: d.result.type, data: d.result.download_url };
 };
 
-const vd = async (url) => {
+const vd = dead("Videy"); const vdOld = async (url) => {
   const { data: d } = await axios.get(
     `https://api.nexray.web.id/downloader/videy?url=${encodeURIComponent(url)}`,
   );
@@ -127,7 +129,7 @@ const mf = async (url) => {
   return d.result;
 };
 
-const th = async (url) => {
+const th = dead("Threads"); const thOld = async (url) => {
   const { data: d } = await axios.get(
     `https://api.nexray.web.id/downloader/threads?url=${encodeURIComponent(url)}`,
   );
@@ -136,7 +138,7 @@ const th = async (url) => {
   return d.result.media;
 };
 
-const mg = async (url) => {
+const mg = dead("Mega"); const mgOld = async (url) => {
   const { data: d } = await axios.get(
     `https://api.nexray.web.id/downloader/mega?url=${encodeURIComponent(url)}`,
   );
@@ -144,7 +146,7 @@ const mg = async (url) => {
   return d.result;
 };
 
-const sc = async (url) => {
+const sc = dead("SoundCloud"); const scOld = async (url) => {
   const { data: d } = await axios.get(
     `https://api.nexray.web.id/downloader/soundcloud?url=${encodeURIComponent(url)}`,
   );
@@ -153,7 +155,7 @@ const sc = async (url) => {
   return d.result;
 };
 
-const sp = async (url) => {
+const sp = dead("Spotify"); const spOld = async (url) => {
   const { data: d } = await axios.get(
     `https://api.nexray.web.id/downloader/spotify?url=${encodeURIComponent(url)}`,
   );
@@ -164,14 +166,14 @@ const sp = async (url) => {
 
 const yt = async (url) => {
   const { data: d } = await axios.get(
-    `https://api.nexray.web.id/downloader/ytmp3?url=${encodeURIComponent(url)}`,
+    `https://api-faa.my.id/faa/ytmp3?url=${encodeURIComponent(url)}`,
   );
-  if (!d.status || !d.result || !d.result.url)
-    throw new Error(d.message || "YouTube API error");
-  return d.result;
+  if (!d.status || !d.result?.mp3)
+    throw new Error(d.result?.msg || d.message || "YouTube API error");
+  return { url: d.result.mp3, title: d.result.title || "audio" };
 };
 
-const sf = async (url) => {
+const sf = dead("Sfile"); const sfOld = async (url) => {
   const { data: d } = await axios.get(
     `https://api.nexray.web.id/downloader/sfile?url=${encodeURIComponent(url)}`,
   );
@@ -194,9 +196,8 @@ export default {
 
 *Supported Platforms:*
 TikTok • Instagram • Pinterest • Facebook
-Twitter/X • Threads • Videy • Mega
-SoundCloud • Spotify • YouTube • Sfile
-MediaFire
+YouTube (áudio) • MediaFire
+(Twitter/X, Threads, Spotify etc.: provedor fora do ar)
 
 *Usage:* ${prefix}dl <url>
 *Note:* Reply to a link also works`);
@@ -369,8 +370,8 @@ MediaFire
             {
               document: { url: r.download_url },
               fileName: r.filename,
-              mimetype: r.mime
-                ? `application/${r.mime}`
+              mimetype: r.mime?.includes("/")
+                ? r.mime
                 : "application/octet-stream",
               caption: `*MediaFire Download*\n\n📄 *Filename:* ${r.filename}\n📦 *Size:* ${r.size}`,
             },
@@ -441,7 +442,7 @@ MediaFire
             {
               audio: { url: r.url },
               mimetype: "audio/mpeg",
-              fileName: `${r.title} - ${r.artist}.mp3`,
+              fileName: `${r.title || "audio"} - ${r.artist || ""}.mp3`,
             },
             { quoted: m },
           );
@@ -455,7 +456,7 @@ MediaFire
             {
               audio: { url: r.url },
               mimetype: "audio/mpeg",
-              fileName: `${r.title}.mp3`,
+              fileName: `${r.title || "audio"}.mp3`,
             },
             { quoted: m },
           );
@@ -482,7 +483,7 @@ MediaFire
       }
       if (doReact) await doReact("🍁");
     } catch (e) {
-      m.reply(`Error: ${e.message}`);
+      await m.reply(`❌ Error: ${e.message}`).catch(() => {});
       if (doReact) await doReact("❌");
     }
   },

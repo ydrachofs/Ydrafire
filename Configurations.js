@@ -1,4 +1,7 @@
 import dotenv from "dotenv";
+import axios from "axios";
+// Timeout global: nenhuma chamada de API pode travar comando pra sempre
+axios.defaults.timeout = 30000;
 dotenv.config({ override: true });
 
 // Strip inline # comments that some env injectors (e.g. vestauth) leave in the value,
@@ -14,7 +17,7 @@ const parseKeys = (envVal, ...placeholders) => {
   if (!envVal) return [];
   return envVal
     .split(",")
-    .map((k) => k.trim())
+    .map((k) => k.split('#')[0].trim())
     .filter((k) => k && !placeholders.includes(k));
 };
 

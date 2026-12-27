@@ -77,7 +77,10 @@ async function getGroupMetadata(Atlas, jid) {
     }
     return hit.data;
   }
-  const data = await Atlas.groupMetadata(jid).catch(() => ({}));
+  const data = await Promise.race([
+    Atlas.groupMetadata(jid).catch(() => ({})),
+    new Promise((r) => setTimeout(() => r({}), 8000)),
+  ]);
   if (data && data.participants) groupMetaCache.set(jid, { data, at: Date.now() });
   return data;
 }
@@ -226,7 +229,7 @@ export default async (Atlas, m, commands, chatUpdate) => {
     const mentionByTag =
       type == "extendedTextMessage" &&
       m.message.extendedTextMessage.contextInfo != null
-        ? m.message.extendedTextMessage.contextInfo.mentionedJid
+        ? m.message.extendedTextMessage.contextInfo.mentionedJid || []
         : [];
 
     const timeNow = new Date().toLocaleTimeString();
@@ -546,7 +549,7 @@ export default async (Atlas, m, commands, chatUpdate) => {
         console.log("No valid Gemini key provided, utilizing fallback API.");
         responseText = await fetchFallback(promptText);
       }
-      return responseText ? responseText.trim() : "Service unavailable at the moment.";
+      return typeof responseText === 'string' && responseText.trim() ? responseText.trim() : "Service unavailable at the moment.";
     };
 
     if (m.isGroup && !isCmd && !icmd) {
@@ -561,10 +564,11 @@ export default async (Atlas, m, commands, chatUpdate) => {
         try {
           await Atlas.sendPresenceUpdate('composing', m.from);
           const txtChatbot = await fetchGeminiReply(budy);
-          m.reply(txtChatbot);
-          await Atlas.sendPresenceUpdate('paused', m.from);
+          await m.reply(txtChatbot);
         } catch (e) {
           console.error("[ ATLAS ] Group chatbot error:", e.message);
+        } finally {
+          Atlas.sendPresenceUpdate('paused', m.from).catch(() => {});
         }
       }
     }
@@ -574,10 +578,11 @@ export default async (Atlas, m, commands, chatUpdate) => {
         try {
           await Atlas.sendPresenceUpdate('composing', m.from);
           const txtChatbot = await fetchGeminiReply(budy);
-          m.reply(txtChatbot);
-          await Atlas.sendPresenceUpdate('paused', m.from);
+          await m.reply(txtChatbot);
         } catch (e) {
           console.error("[ ATLAS ] PM chatbot error:", e.message);
+        } finally {
+          Atlas.sendPresenceUpdate('paused', m.from).catch(() => {});
         }
       }
     }
@@ -652,6 +657,7 @@ export default async (Atlas, m, commands, chatUpdate) => {
       isintegrated,
       groupName,
       mentionByTag,
+      mentionedJid: mentionByTag,
       mime,
       isBotAdmin,
       prefix,
@@ -664,7 +670,15 @@ export default async (Atlas, m, commands, chatUpdate) => {
     };
     scheduleReply(async () => {
       try {
-        await cmd.start(Atlas, m, ctx);
+        await Promise.race([
+          cmd.start(Atlas, m, ctx),
+          new Promise((_, rej) =>
+            setTimeout(() => rej(new Error("tempo esgotado (120s) — API lenta ou fora do ar")), 120000),
+          ),
+        ]);
+      } catch (e) {
+        console.error(`[ ATLAS ] Comando /${inputCMD} falhou:`, e);
+        await m.reply(`❌ Erro no comando /${inputCMD}: ${e.message || e}`).catch(() => {});
       } finally {
         Atlas.sendPresenceUpdate("paused", m.from).catch(() => {});
       }

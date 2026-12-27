@@ -1,3 +1,4 @@
+const F = (u) => fetch(u, { signal: AbortSignal.timeout(30000) });
 let mergedCommands = ["tiktok", "ttdl", "tt"];
 
 export default {
@@ -30,12 +31,13 @@ Example:
       await doReact("⏳");
       await m.reply("Processing... ⏳");
       if (detectedUrl) {
-        const apiRes = await fetch(
+        const apiRes = await F(
           `https://kelvdraapi.domku.xyz/downloader/tiktok?url=${encodeURIComponent(
             detectedUrl
           )}&apikey=tesApi`
         );
 
+        if (!apiRes.ok) throw new Error(`API TikTok ${apiRes.status}`);
         const json = await apiRes.json();
         if (!json?.data) return m.reply("Failed to fetch TikTok data.");
 
@@ -58,7 +60,7 @@ Example:
           );
 
           for (let img of data.images) {
-            const imgRes = await fetch(img);
+            const imgRes = await F(img);
             const imgBuffer = Buffer.from(await imgRes.arrayBuffer());
 
             await Atlas.sendMessage(
@@ -74,24 +76,16 @@ Example:
             ? data.play
             : "https://www.tikwm.com" + data.play;
 
-          const vidRes = await fetch(videoUrl);
-          if (!vidRes.ok) throw new Error("CDN Blocked");
-
-          const videoBuffer = Buffer.from(await vidRes.arrayBuffer());
-
           await Atlas.sendMessage(
             m.from,
-            {
-              video: videoBuffer,
-              caption,
-            },
+            { video: { url: videoUrl }, mimetype: "video/mp4", caption },
             { quoted: m }
           );
         }
 
         if (data.music_info?.play) {
           try {
-            const audioRes = await fetch(data.music_info.play);
+            const audioRes = await F(data.music_info.play);
             const audioBuffer = Buffer.from(await audioRes.arrayBuffer());
 
             await Atlas.sendMessage(
@@ -108,17 +102,19 @@ Example:
       }
 
       else {
-        const apiRes = await fetch(
+        const apiRes = await F(
           `https://kelvdraapi.domku.xyz/search/tiktok?query=${encodeURIComponent(
             input
           )}&count=1&apikey=tesApi`
         );
 
+        if (!apiRes.ok) throw new Error(`Busca TikTok fora do ar (${apiRes.status}) — manda o link direto`);
         const json = await apiRes.json();
         const video = json?.data?.videos?.[0];
 
         if (!video) return m.reply(`No results found for "${input}"`);
 
+        if (!video.play) return m.reply("Vídeo sem link de download.");
         let videoUrl = video.play.startsWith("http")
           ? video.play
           : "https://www.tikwm.com" + video.play;
@@ -135,17 +131,9 @@ Example:
           video.author?.nickname || video.author?.unique_id || "-"
         }`;
 
-        const vidRes = await fetch(videoUrl);
-        if (!vidRes.ok) throw new Error("CDN Blocked");
-
-        const videoBuffer = Buffer.from(await vidRes.arrayBuffer());
-
         await Atlas.sendMessage(
           m.from,
-          {
-            video: videoBuffer,
-            caption,
-          },
+          { video: { url: videoUrl }, mimetype: "video/mp4", caption },
           { quoted: m }
         );
       }
@@ -155,7 +143,7 @@ Example:
     } catch (err) {
       console.error("[ EXCEPTION ] TikTok Error:", err);
       await doReact("❌");
-      m.reply("Failed to fetch TikTok. CDN blocked or API down.");
+      await m.reply(`❌ TikTok: ${err.message}`).catch(() => {});
     }
   },
 };

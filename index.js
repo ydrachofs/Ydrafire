@@ -652,21 +652,25 @@ const connectAtlas = async (trigger) => {
 
   Atlas.ev.on("group-participants.update", async (m) => {
     if (!isCurrentSocket(Atlas, generation)) return;
-    welcomeLeft(Atlas, m);
+    Promise.resolve(welcomeLeft(Atlas, m)).catch((e)=>console.error('[ ATLAS ] welcome:',e.message));
   });
 
   Atlas.ev.on("messages.upsert", async (chatUpdate) => {
     if (!isCurrentSocket(Atlas, generation)) return;
     if (chatUpdate.type !== "notify") return;
-    const msg = chatUpdate.messages?.[0];
-    if (!msg) return;
-    const m = serialize(Atlas, msg);
-
-    if (!m?.message) return;
-    if (m.key?.remoteJid === "status@broadcast") return;
-    if (m.key?.id?.startsWith("BAE5") && m.key.id.length === 16) return;
-
-    core(Atlas, m, commands, chatUpdate);
+    for (const msg of chatUpdate.messages || []) {
+      try {
+        const m = serialize(Atlas, msg);
+        if (!m?.message) continue;
+        if (m.key?.remoteJid === "status@broadcast") continue;
+        if (m.key?.id?.startsWith("BAE5") && m.key.id.length === 16) continue;
+        Promise.resolve(core(Atlas, m, commands, chatUpdate)).catch((e) =>
+          console.error("[ ATLAS ] core:", e),
+        );
+      } catch (e) {
+        console.error("[ ATLAS ] serialize:", e.message);
+      }
+    }
   });
 
   // ─── Anti-Delete: catch "delete for everyone" and resend ───────────────────
@@ -840,39 +844,29 @@ const connectAtlas = async (trigger) => {
     }
   });
 
-  Atlas.getName = (jid, withoutContact = false) => {
-    let id = Atlas.decodeJid(jid);
-    withoutContact = Atlas.withoutContact || withoutContact;
-    let v;
-    if (id.endsWith("@g.us"))
-      return new Promise(async (resolve) => {
-        v = store.contacts[id] || {};
-        if (!(v.name || v.subject)) v = Atlas.groupMetadata(id) || {};
-        resolve(
-          v.name ||
-            v.subject ||
-            PhoneNumber("+" + id.replace("@s.whatsapp.net", "")).getNumber(
-              "international",
-            ),
-        );
-      });
-    else
-      v =
-        id === "0@s.whatsapp.net"
-          ? {
-              id,
-              name: "WhatsApp",
-            }
-          : id === Atlas.decodeJid(Atlas.user.id)
-            ? Atlas.user
-            : store.contacts[id] || {};
+  Atlas.getName = async (jid, withoutContact = false) => {
+    const id = Atlas.decodeJid(jid) || "";
+    if (id.endsWith("@g.us")) {
+      let v = store.contacts[id] || {};
+      if (!(v.name || v.subject)) {
+        v = await Promise.race([
+          Atlas.groupMetadata(id).catch(() => ({})),
+          new Promise((r) => setTimeout(() => r({}), 8000)),
+        ]);
+      }
+      return v.name || v.subject || id.split("@")[0];
+    }
+    const v =
+      id === "0@s.whatsapp.net"
+        ? { id, name: "WhatsApp" }
+        : id === Atlas.decodeJid(Atlas.user.id)
+          ? Atlas.user
+          : store.contacts[id] || {};
     return (
       (withoutContact ? "" : v.name) ||
       v.subject ||
       v.verifiedName ||
-      PhoneNumber("+" + jid.replace("@s.whatsapp.net", "")).getNumber(
-        "international",
-      )
+      "+" + id.split("@")[0].split(":")[0]
     );
   };
 
@@ -1021,7 +1015,7 @@ const connectAtlas = async (trigger) => {
         : /^https?:\/\//.test(PATH)
           ? await (res = await getBuffer(PATH))
           : fs.existsSync(PATH)
-            ? ((filename = PATH), fs.readFileSync(PATH))
+            ? fs.readFileSync(PATH)
             : typeof PATH === "string"
               ? PATH
               : Buffer.alloc(0);
@@ -1058,17 +1052,14 @@ const connectAtlas = async (trigger) => {
       pathFile = filename;
     if (options.asDocument) type = "document";
     if (options.asSticker || /webp/.test(mime)) {
-      const { writeExif } = await import("./lib/sticker.js");
-      let media = {
-        mimetype: mime,
-        data,
-      };
-      pathFile = await writeExif(media, {
-        packname: global.packname,
-        author: global.packname,
-        categories: options.categories ? options.categories : [],
+      const { makeSticker } = await import("./System/Sticker.js");
+      const sticker = await makeSticker(data, {
+        pack: global.packname,
+        author: global.author,
       });
-      await fs.promises.unlink(filename);
+      pathFile = filename + ".webp";
+      await fs.promises.writeFile(pathFile, sticker);
+      await fs.promises.unlink(filename).catch(() => {});
       type = "sticker";
       mimetype = "image/webp";
     } else if (/image/.test(mime)) type = "image";
@@ -1096,6 +1087,7 @@ const connectAtlas = async (trigger) => {
   return Atlas;
 };
 
+process.on('unhandledRejection', (e) => console.error('[ ATLAS ] unhandledRejection:', e));
 void startAtlas();
 
 // Dynamic garbage collection — interval configurable via GC_INTERVAL_MINUTES env (default: 30)
