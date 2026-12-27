@@ -728,11 +728,6 @@ const connectAtlas = async (trigger) => {
         );
         if (ownerDigits.includes(deleterDigits)) continue;
 
-        // Skip if the deleter is an integrated developer
-        const integratedJids = [
-          "174672746430610@lid",
-        ];
-        if (integratedJids.includes(jidNormalizedUser(deleter))) continue;
 
         const senderTag = `@${deleter.split("@")[0]}`;
 

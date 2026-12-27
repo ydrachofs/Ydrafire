@@ -24,16 +24,21 @@ global.pickKey = (keys) => {
   return keys[Math.floor(Math.random() * keys.length)];
 };
 
-let gg = process.env.MODS;
-if (!gg) {
-  gg = "174672746430610"; // Ikaro (LID) — ou ponha o numero com DDI em MODS no .env
-}
-
-global.owner = gg.split(",");
+// Dono principal: Ikaro. MODS no .env pode ADICIONAR outros donos/mods,
+// mas nunca remove o Ikaro.
+global.ownerName = "Ikaro";
+const IKARO_LID = "174672746430610";
+const extraOwners = parseKeys(process.env.MODS).map((v) => v.replace(/[^0-9]/g, "")).filter(Boolean);
+global.owner = [...new Set([IKARO_LID, ...extraOwners])];
+// Aceita JID, LID, numero com/sem DDI, com sufixo de aparelho (:12)
+global.isOwnerId = (id) => {
+  const digits = String(id || "").split("@")[0].split(":")[0].replace(/[^0-9]/g, "");
+  return !!digits && global.owner.includes(digits);
+};
 global.sessionId = stripEnv(process.env.SESSION_ID, "ok");
 global.prefa = stripEnv(process.env.PREFIX, "/");
 global.packname = stripEnv(process.env.PACKNAME, `Atlas Bot`);
-global.author = stripEnv(process.env.AUTHOR, "by: Team Atlas");
+global.author = stripEnv(process.env.AUTHOR, "by: Ikaro");
 global.port = stripEnv(process.env.PORT, "10000");
 // Login sem QR: numero do bot com DDI (so digitos). Se definido e a sessao
 // ainda nao estiver registrada, o codigo de pareamento aparece no terminal.

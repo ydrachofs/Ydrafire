@@ -223,7 +223,7 @@ export default {
           });
           const mention = modlist.map((mod) => mod.id);
           const xy = modlist.map((mod) => mod.id);
-          const yz = ownerList.map((owner) => owner + "@s.whatsapp.net");
+          const yz = ownerList.map((owner) => owner.length > 13 ? owner + "@lid" : owner + "@s.whatsapp.net");
           const xyz = xy.concat(yz);
 
           let textM = `    🧣  *${botName} Mods*  🧣\n\n`;
@@ -295,7 +295,7 @@ export default {
         const checkUserModStatus = await checkMod(userId);
         const userNum = userId.split("@")[0];
         const globalOwner = global.owner;
-        if (checkUserModStatus == true || globalOwner.includes(userNum)) {
+        if (checkUserModStatus == true || global.isOwnerId?.(userId)) {
           await doReact("❌");
           return m.reply(`Sorry, I can't ban an *Owner* or *Mod* !`);
         }

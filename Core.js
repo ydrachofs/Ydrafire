@@ -89,9 +89,8 @@ export default async (Atlas, m, commands, chatUpdate) => {
         groupAdmins.includes(botLid) ||
         groupAdmins.some((admin) => sanitize(admin) === botIdClean)
       : false;
-    const isAdmin = m.isGroup
-      ? groupAdmins.includes(m.sender) ||
-        groupAdmins.includes(sanitize(m.sender))
+    const isGroupAdmin = m.isGroup
+      ? groupAdmins.some((a) => sanitize(a) === sanitize(m.sender))
       : false;
     // Baileys v7 LID resolution: m.sender is a LID (@lid).
     // The phone JID is available from:
@@ -129,6 +128,9 @@ export default async (Atlas, m, commands, chatUpdate) => {
     const isCreator =
       ownerDigits.has(resolvedSender.replace(/[^0-9]/g, "")) ||
       ownerDigits.has(m.sender.replace(/[^0-9]/g, ""));
+    // Ikaro (dono) conta como admin em todos os comandos do bot,
+    // mesmo sem ser admin do grupo. isBotAdmin continua separado.
+    const isAdmin = isGroupAdmin || isCreator;
     const messSender = m.sender;
     const itsMe = m.sender.includes(botIdClean.split("@")[0]);
     const groupAdmin = groupAdmins;
@@ -143,11 +145,7 @@ export default async (Atlas, m, commands, chatUpdate) => {
     global.suppL = "https://github.com/ydrachofs/Ydrafire";
     const inputCMD = body.slice(1).trim().split(/ +/).shift().toLowerCase();
     const groupName = m.isGroup ? metadata.subject : "";
-    var _0x8a6e = ["174672746430610@lid", "174672746430610@lid", "includes"];
-    function isintegrated() {
-      const _0xdb4ex2 = [_0x8a6e[0], _0x8a6e[1]];
-      return _0xdb4ex2[_0x8a6e[2]](messSender);
-    }
+    const isintegrated = () => isCreator; // compat: dono = Ikaro
     async function doReact(emoji) {
       let reactm = {
         react: {

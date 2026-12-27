@@ -137,7 +137,7 @@ async function unbanUser(userId) {
 
 // ADD MOD
 async function addMod(userId) {
-  if (global.owner?.includes(userId)) return;
+  if (global.isOwnerId?.(userId)) return;
   const user = await userData.findOne({ id: userId });
   if (!user) {
     await userData.create({ id: userId, addedMods: true });
@@ -157,7 +157,7 @@ async function addMod(userId) {
 
 // CHECK MOD STATUS
 async function checkMod(userId) {
-  if (global.owner?.includes(userId)) return true;
+  if (global.isOwnerId?.(userId)) return true;
 
   const cached = _getUser(userId);
   if (cached) return cached.addedMods ?? false;
@@ -173,7 +173,7 @@ async function checkMod(userId) {
 
 // DEL MOD
 async function delMod(userId) {
-  if (global.owner?.includes(userId)) return;
+  if (global.isOwnerId?.(userId)) return;
   const user = await userData.findOne({ id: userId });
   if (!user) {
     await userData.create({ id: userId, addedMods: false });

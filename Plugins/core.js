@@ -317,7 +317,7 @@ export default {
           ``,
           `*ꜱᴜᴘᴘᴏʀᴛ ɢʀᴏᴜᴘ:* \`${prefix}support\``,
           ``,
-          `ᴘᴏᴡᴇʀᴇᴅ ʙʏ: © *ᴛᴇᴀᴍ ᴀᴛʟᴀꜱ*`,
+          `ᴘᴏᴡᴇʀᴇᴅ ʙʏ: © *ɪᴋᴀʀᴏ*`,
         ].join("\n");
 
         await Atlas.sendMessage(
@@ -330,7 +330,7 @@ export default {
 
       case "reboot":
       case "restart": {
-        if (!isCreator && !isintegrated) {
+        if (!isCreator) {
           await doReact("❌");
           return Atlas.sendMessage(
             m.from,
