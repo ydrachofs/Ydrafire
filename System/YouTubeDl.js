@@ -24,6 +24,43 @@ export function isYouTubeUrl(url) {
   return typeof url === "string" && YT_URL.test(url.trim());
 }
 
+const AUDIO_MIME = {
+  mp3: "audio/mpeg",
+  m4a: "audio/mp4",
+  mp4: "audio/mp4",
+  aac: "audio/aac",
+  opus: "audio/ogg; codecs=opus",
+  ogg: "audio/ogg; codecs=opus",
+  webm: "audio/webm",
+};
+
+export function audioMimeForExt(ext) {
+  return AUDIO_MIME[String(ext || "").toLowerCase()] || "audio/mpeg";
+}
+
+// Conteudo de audio pro Baileys. Sem externalAdReply: com mediaType 2 e
+// sem thumbnail/sourceUrl o cliente Android descarta a mensagem em
+// silencio (sendMessage resolve, log mostra audioMessage, nada chega).
+// ptt:false + seconds explicito = anexo de audio normal, nao nota de voz.
+export function audioMessageContent(file) {
+  const content = {
+    audio: file.buffer,
+    mimetype: file.mimetype || audioMimeForExt(file.ext),
+    ptt: false,
+  };
+  if (file.seconds > 0) content.seconds = Math.round(file.seconds);
+  return content;
+}
+
+// MP3 de verdade comeca com tag ID3 ou sync de frame MPEG (0xFFEx).
+// Se o yt-dlp entregar outro container com nome .mp3, o WhatsApp aceita
+// o envio mas o cliente nao renderiza — melhor falhar aqui com erro claro.
+export function looksLikeMp3(buffer) {
+  if (!Buffer.isBuffer(buffer) || buffer.length < 3) return false;
+  if (buffer.subarray(0, 3).toString("latin1") === "ID3") return true;
+  return buffer[0] === 0xff && (buffer[1] & 0xe0) === 0xe0;
+}
+
 function run(cmd, args, timeout = TIMEOUT_MS) {
   return new Promise((resolve, reject) => {
     execFile(
@@ -188,20 +225,30 @@ export async function downloadYouTube(kind, target, opts = {}) {
     }
 
     let title = "audio";
+    let seconds;
     try {
       const info = JSON.parse(
         await fs.promises.readFile(path.join(dir, "media.info.json"), "utf8"),
       );
       if (info?.title) title = String(info.title);
+      if (info?.duration > 0) seconds = Math.round(info.duration);
     } catch {}
 
-    const ext = path.extname(media).slice(1) || kind;
+    const ext = (path.extname(media).slice(1) || kind).toLowerCase();
+    const buffer = await fs.promises.readFile(filePath);
+    if (kind === "mp3" && ext === "mp3" && !looksLikeMp3(buffer)) {
+      throw new Error(
+        "yt-dlp gerou arquivo .mp3 invalido (container errado). Atualiza o yt-dlp/ffmpeg e tenta de novo.",
+      );
+    }
     const safeTitle = title.replace(/[\\/:*?"<>|]/g, "").trim().slice(0, 80) || "media";
     return {
-      buffer: await fs.promises.readFile(filePath),
+      buffer,
       title,
       fileName: `${safeTitle}.${ext}`,
       ext,
+      seconds,
+      mimetype: kind === "mp3" ? audioMimeForExt(ext) : "video/mp4",
     };
   } finally {
     await fs.promises.rm(dir, { recursive: true, force: true }).catch(() => {});

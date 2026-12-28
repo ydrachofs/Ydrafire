@@ -1,5 +1,5 @@
 import axios from "axios";
-import { downloadYouTube } from "../System/YouTubeDl.js";
+import { audioMessageContent, downloadYouTube } from "../System/YouTubeDl.js";
 let mergedCommands = ["dl", "download"];
 
 const TT =
@@ -177,7 +177,7 @@ const yt = async (url) => {
     // API recusa por IP (403 no Colab etc.): baixa local com yt-dlp.
     console.log(`[ A.P.E.X ] API yt falhou (${err.message}), usando yt-dlp...`);
     const file = await downloadYouTube("mp3", url);
-    return { buffer: file.buffer, title: file.title, fileName: file.fileName };
+    return { ...file };
   }
 };
 
@@ -461,11 +461,9 @@ YouTube (áudio) • MediaFire
           const r = await yt(url.url);
           await Apex.sendMessage(
             m.from,
-            {
-              audio: r.buffer || { url: r.url },
-              mimetype: "audio/mpeg",
-              fileName: r.fileName || `${r.title || "audio"}.mp3`,
-            },
+            r.buffer
+              ? audioMessageContent(r)
+              : { audio: { url: r.url }, mimetype: "audio/mpeg", ptt: false },
             { quoted: m },
           );
           break;

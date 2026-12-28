@@ -3,9 +3,11 @@ import assert from "node:assert/strict";
 import fs from "fs";
 import path from "path";
 import {
+  audioMessageContent,
   buildYtDlpArgs,
   downloadYouTube,
   isYouTubeUrl,
+  looksLikeMp3,
 } from "../System/YouTubeDl.js";
 
 const bin = { cmd: "yt-dlp", prefixArgs: [] };
@@ -32,10 +34,10 @@ test("baixa via runner falso e devolve buffer com titulo", async () => {
   const runner = async (cmd, args) => {
     const template = args[args.indexOf("-o") + 1];
     const dir = path.dirname(template);
-    await fs.promises.writeFile(path.join(dir, "media.mp3"), Buffer.alloc(2048, 1));
+    await fs.promises.writeFile(path.join(dir, "media.mp3"), Buffer.concat([Buffer.from("ID3"), Buffer.alloc(2045, 1)]));
     await fs.promises.writeFile(
       path.join(dir, "media.info.json"),
-      JSON.stringify({ title: "Eu sou 157" }),
+      JSON.stringify({ title: "Eu sou 157", duration: 213.4 }),
     );
     return { stdout: "", stderr: "" };
   };
@@ -83,4 +85,37 @@ test("sem yt-dlp o erro explica como instalar", async () => {
     downloadYouTube("mp3", "https://youtu.be/fgysUhl98As", { runner, ffmpeg: "ffmpeg" }),
     /pkg install yt-dlp/,
   );
+});
+
+test("audio vai puro: sem externalAdReply, ptt false, seconds e mime certos", async () => {
+  const runner = async (cmd, args) => {
+    const dir = path.dirname(args[args.indexOf("-o") + 1]);
+    await fs.promises.writeFile(
+      path.join(dir, "media.mp3"),
+      Buffer.concat([Buffer.from("ID3"), Buffer.alloc(1021, 1)]),
+    );
+    await fs.promises.writeFile(
+      path.join(dir, "media.info.json"),
+      JSON.stringify({ title: "Never Gonna Give You Up", duration: 213 }),
+    );
+    return { stdout: "", stderr: "" };
+  };
+  const file = await downloadYouTube("mp3", "https://youtube.com/watch?v=dQw4w9WgXcQ", {
+    runner, bin, ffmpeg: "ffmpeg",
+  });
+  assert.equal(file.mimetype, "audio/mpeg");
+  assert.equal(file.seconds, 213);
+  const content = audioMessageContent(file);
+  assert.equal(content.mimetype, "audio/mpeg");
+  assert.equal(content.ptt, false);
+  assert.equal(content.seconds, 213);
+  assert.ok(!("contextInfo" in content));
+  assert.ok(!("fileName" in content));
+});
+
+test("looksLikeMp3 aceita ID3/frame sync e rejeita outro container", () => {
+  assert.ok(looksLikeMp3(Buffer.from("ID3\x04\x00")));
+  assert.ok(looksLikeMp3(Buffer.from([0xff, 0xfb, 0x90, 0x00])));
+  assert.ok(!looksLikeMp3(Buffer.from("OggS\x00\x02")));
+  assert.ok(!looksLikeMp3(Buffer.from([0x1a, 0x45, 0xdf, 0xa3]))); // webm
 });

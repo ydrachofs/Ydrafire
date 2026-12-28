@@ -1,5 +1,5 @@
 import axios from "axios";
-import { downloadYouTube } from "../System/YouTubeDl.js";
+import { audioMessageContent, downloadYouTube } from "../System/YouTubeDl.js";
 
 let mergedCommands = [
   "play",
@@ -32,22 +32,11 @@ async function sendAudio(Apex, m, { url, query, botName }) {
     if (!data.status || !data.result?.mp3) {
       throw new Error(data.message || "API de audio falhou");
     }
-    const { title, author, thumbnail, mp3 } = data.result;
+    const { mp3 } = data.result;
+    // Audio puro, sem externalAdReply (ver System/YouTubeDl.js).
     await Apex.sendMessage(
       m.from,
-      {
-        audio: { url: mp3 },
-        mimetype: "audio/mpeg",
-        contextInfo: {
-          externalAdReply: {
-            title: title || "YouTube Audio",
-            body: author || "🎧 YouTube Audio",
-            thumbnailUrl: thumbnail,
-            mediaType: 2,
-            renderLargerThumbnail: true,
-          },
-        },
-      },
+      { audio: { url: mp3 }, mimetype: "audio/mpeg", ptt: false },
       { quoted: m },
     );
     return;
@@ -56,22 +45,10 @@ async function sendAudio(Apex, m, { url, query, botName }) {
   }
   const target = url || `ytsearch1:${query}`;
   const file = await downloadYouTube("mp3", target);
-  await Apex.sendMessage(
-    m.from,
-    {
-      audio: file.buffer,
-      mimetype: "audio/mpeg",
-      fileName: file.fileName,
-      contextInfo: {
-        externalAdReply: {
-          title: file.title,
-          body: `🎧 YouTube Audio • ${botName}`,
-          mediaType: 2,
-        },
-      },
-    },
-    { quoted: m },
+  console.log(
+    `[ A.P.E.X ] mp3 pronto: ${file.fileName} ${(file.buffer.length / 1048576).toFixed(1)}MB ${file.mimetype} ${file.seconds || "?"}s, enviando...`,
   );
+  await Apex.sendMessage(m.from, audioMessageContent(file), { quoted: m });
 }
 
 async function sendVideo(Apex, m, { url, query, botName }) {
