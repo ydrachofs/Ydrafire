@@ -25,6 +25,7 @@ const DEFAULTS = {
     antilink: false,
     antispam: false,
     antibot: false,
+    infinito: false,
     antidelete: false,
     nsfw: false,
     bangroup: false,

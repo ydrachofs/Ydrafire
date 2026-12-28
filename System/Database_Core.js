@@ -484,6 +484,54 @@ async function delAntibot(groupID) {
   _setGroup(groupID, { antibot: false });
 }
 
+// SET MODO INFINITO (grupo fechado persistente, so admins enviam)
+async function setInfinito(groupID) {
+  const group = await groupData.findOne({ id: groupID });
+  if (!group) {
+    await groupData.create({ id: groupID, infinito: true });
+  } else if (!group.infinito) {
+    await groupData.findOneAndUpdate(
+      { id: groupID },
+      { $set: { infinito: true } },
+    );
+  }
+  _setGroup(groupID, { infinito: true });
+}
+
+// CHECK MODO INFINITO STATUS
+async function checkInfinito(groupID) {
+  const cached = _getGroup(groupID);
+  if (cached?.infinito !== undefined) return cached.infinito;
+
+  const group = await groupData.findOne({ id: groupID });
+  if (!group) {
+    _setGroup(groupID, { infinito: false });
+    return false;
+  }
+  _setGroup(groupID, { infinito: group.infinito ?? false });
+  return group.infinito ?? false;
+}
+
+// DELETE MODO INFINITO
+async function delInfinito(groupID) {
+  const group = await groupData.findOne({ id: groupID });
+  if (!group) {
+    await groupData.create({ id: groupID, infinito: false });
+  } else if (group.infinito) {
+    await groupData.findOneAndUpdate(
+      { id: groupID },
+      { $set: { infinito: false } },
+    );
+  }
+  _setGroup(groupID, { infinito: false });
+}
+
+// LISTA GRUPOS COM MODO INFINITO (reaplicar fechamento ao reconectar)
+async function listInfinitoGroups() {
+  const groups = await groupData.find({ infinito: true });
+  return groups.map((g) => g.id).filter(Boolean);
+}
+
 // SET ANTI-DELETE
 async function setAntidelete(groupID) {
   const group = await groupData.findOne({ id: groupID });
@@ -750,6 +798,10 @@ export {
   setAntibot, // SET ANTIBOT
   checkAntibot, // CHECK ANTIBOT STATUS
   delAntibot, // DELETE ANTIBOT
+  setInfinito, // SET MODO INFINITO
+  checkInfinito, // CHECK MODO INFINITO STATUS
+  delInfinito, // DELETE MODO INFINITO
+  listInfinitoGroups, // LIST INFINITO GROUPS
   setGroupChatbot, // SET GROUP CHATBOT
   checkGroupChatbot, // CHECK GROUP CHATBOT STATUS
   delGroupChatbot, // DELETE GROUP CHATBOT

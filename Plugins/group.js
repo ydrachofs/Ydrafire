@@ -13,6 +13,9 @@ import {
   setAntibot,
   checkAntibot,
   delAntibot,
+  setInfinito,
+  checkInfinito,
+  delInfinito,
   setGroupChatbot,
   checkGroupChatbot,
   delGroupChatbot,
@@ -35,6 +38,7 @@ const mergedCommands = [
   "antilink",
   "antispam",
   "antibot",
+  "infinito",
   "welcome",
   "del",
   "demote",
@@ -70,6 +74,7 @@ export default {
     "antilink",
     "antispam",
     "antibot",
+    "infinito",
     "welcome",
     "group",
     "gcinfo",
@@ -925,6 +930,50 @@ export default {
           await doReact("❔");
           return m.reply(
             `*Antibot:* ${antibotStatus ? "ligado" : "desligado"}\n\nUso: ${prefix}antibot on/off`,
+          );
+        }
+        break;
+      }
+
+      case "infinito": {
+        if (!m.isGroup) {
+          await doReact("❌");
+          return m.reply(`*Modo Infinito* só funciona em grupo!`);
+        }
+        const infinitoAction = (args[0] || "status").toLowerCase();
+        if (infinitoAction === "status") {
+          const infinitoStatus = await checkInfinito(m.from);
+          await doReact("♾️");
+          return m.reply(
+            infinitoStatus
+              ? `♾️ *A.P.E.X — MODO INFINITO ATIVO!*\n🔒 Grupo fechado: só admins enviam.\n🛡️ Se abrirem, eu fecho de novo.`
+              : `⚪ *Modo Infinito desativado.*\n\nUso: ${prefix}infinito on/off/status`,
+          );
+        }
+        if (!isAdmin) {
+          await doReact("❌");
+          return m.reply(`⛔ Apenas administradores!`);
+        }
+        if (!isBotAdmin) {
+          await doReact("❌");
+          return m.reply(`*Bot* must be *Admin* in order to use this Command!`);
+        }
+        if (infinitoAction === "on") {
+          await Apex.groupSettingUpdate(m.from, "announcement");
+          await setInfinito(m.from);
+          await doReact("♾️");
+          await m.reply(
+            `♾️ *A.P.E.X — MODO INFINITO ATIVADO!*\n\n🔒 Grupo fechado.\n🛡️ Proteção ativada.\n🚫 Mensagens de membros bloqueadas.\n\nDesligar: ${prefix}infinito off`,
+          );
+        } else if (infinitoAction === "off") {
+          await delInfinito(m.from);
+          await Apex.groupSettingUpdate(m.from, "not_announcement");
+          await doReact("✅");
+          await m.reply(`✅ *MODO INFINITO DESATIVADO!*\n🔓 Grupo aberto para todos.`);
+        } else {
+          await doReact("❔");
+          return m.reply(
+            `♾️ *A.P.E.X — Modo Infinito*\n\n${prefix}infinito on\n${prefix}infinito off\n${prefix}infinito status`,
           );
         }
         break;

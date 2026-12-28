@@ -27,6 +27,7 @@ import {
   rememberViewOnceBuffer,
 } from "./System/MessageCache.js";
 import { warmMenuHeader } from "./System/InteractiveMenu.js";
+import { enforceAllInfinito, handleGroupsUpdate } from "./System/Infinito.js";
 import { smsg, getBuffer, getSizeMedia } from "./System/Function2.js";
 import { fileURLToPath } from "url";
 import { dirname } from "path";
@@ -642,6 +643,10 @@ const connectApex = async (trigger) => {
   let pairingRequested = false;
   Apex.ev.on("creds.update", saveCreds);
   Apex.serializeM = (m) => smsg(Apex, m, store);
+  Apex.ev.on("groups.update", async (updates) => {
+    if (!isCurrentSocket(Apex, generation)) return;
+    await handleGroupsUpdate(Apex, updates).catch(() => {});
+  });
   Apex.ev.on("connection.update", async (update) => {
     if (!isCurrentSocket(Apex, generation)) return;
 
@@ -672,6 +677,8 @@ const connectApex = async (trigger) => {
         warmMenuHeader(Apex, fs.readFileSync("./Assets/apex.jpg"));
       } catch {}
       healthProbeFailures = 0;
+      // Modo Infinito persistente: refechamento dos grupos ligados.
+      enforceAllInfinito(Apex).catch(() => {});
       markConnectionStableLater(Apex, generation);
     }
 
