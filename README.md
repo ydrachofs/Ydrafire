@@ -45,3 +45,10 @@ Atual: `7.0.0-rc14`. Latest no npm: `7.3.1` (Node >= 20, sem binario nativo novo
   - `POST /api/muse/queue/:id/complete` com `{"mediaUrl":"https://..."}` (ou `{"text":"..."}`): o bot baixa o buffer validado, confere se o tipo bate com o pedido e envia no chat de origem. Falha na entrega = pedido volta pra fila.
   - `POST /api/muse/queue/:id/fail` com `{"error":"..."}`: avisa o chat e fecha o pedido.
 - Header em todas: `x-muse-token: <token>`. Exemplo na maquina do bot (Colab/Termux): `curl -H "x-muse-token: $(cat data/muse-bridge-token.txt)" localhost:10000/api/muse/queue?status=pending`
+
+## Painel Base44 + /muse1 /muse2 (IA com chave propria)
+
+- Painel: https://muse-bot-painel-copy-002c4af9.base44.app — campo **API KEY** do painel = token da ponte (`data/muse-bridge-token.txt` ou `MUSE_BRIDGE_TOKEN` no `.env`); URL da API = endereco publico do bot (tunel/Colab). Sem token certo, tudo responde 401.
+- API que o painel usa (token via `Authorization: Bearer`, `X-API-Key`, `x-owner-key` ou `x-muse-token`): `GET /api/panel/status`, `GET /api/pending|messages|conversations|contacts`, `GET|POST /api/persona`, `GET /api/commands`, `POST /api/mode`, `POST /api/reply` e `/api/send-media` (texto, foto e video por `mediaUrl` https ou `mediaBase64`/`dataUrl` ate 16MB, buffer validado), `POST /api/react`, fila `/api/muse/queue` (GET, POST enfileirar, claim/complete/fail) e `GET|POST /api/ai/config`.
+- `/muse1 <pergunta>` e `/muse2 <pergunta>`: IA adicionada pelo Ikaro. Chave pelo painel (`POST /api/ai/config`, fica em `data/panel-config.json` permissao 600, API so devolve mascara) ou `AI1_API_KEY`/`AI2_API_KEY` no `.env`. Provedores: `openai` (e compativeis via `baseUrl`: OpenRouter, Groq, DeepSeek), `gemini`, `anthropic`. Config pelo WhatsApp (so dono): `/muse1 nome X`, `provedor`, `modelo`, `baseurl`, `status`.
+- Automatico: `/muse1 on` no chat liga (persiste); no grupo responde quando chamam pelo nome da IA, marcam o bot ou respondem a ele; no privado ligado responde tudo. `/muse1 off` desliga. Persona do painel entra como instrucao da IA.

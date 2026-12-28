@@ -25,6 +25,7 @@ import {
 import { classifyBotMessage } from "./System/Antibot.js";
 import { parseInteractiveReply, INTERACTIVE_RESPONSE_TYPES } from "./System/InteractiveMenu.js";
 import { scheduleReply } from "./System/ReplyDelay.js";
+import { panelConfig, askSlot, recordInbox } from "./System/PanelBridge.js";
 
 // Anti-flood de comandos: vale sempre (desliga com CMD_LIMIT=off no .env).
 // Dono/mod nunca sao limitados.
@@ -570,6 +571,48 @@ export default async (Apex, m, commands, chatUpdate) => {
         } finally {
           Apex.sendPresenceUpdate('paused', m.from).catch(() => {});
         }
+      }
+    }
+
+    // Painel Base44: registra a mensagem na inbox que o painel le.
+    if (!isCmd && budy && !itsMe) {
+      recordInbox({
+        id: m.id,
+        jid: m.from,
+        sender: m.sender,
+        pushName: m.pushName || "",
+        group: !!m.isGroup,
+        text: budy.slice(0, 2000),
+      });
+    }
+
+    // /muse1 e /muse2 automatico: chat onde o dono ligou (/muse1 on),
+    // responde quando chamam pelo nome, marcam o bot ou respondem a ele;
+    // no privado ligado, responde tudo. Nao responde comando nem a si.
+    if (!isCmd && !icmd && budy && !itsMe) {
+      try {
+        const cfg = await panelConfig();
+        for (const slot of Object.values(cfg.slots)) {
+          if (!slot.autoChats?.includes(m.from) || !slot.apiKey) continue;
+          const calledByName = new RegExp(
+            `\\b${slot.name.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}\\b`,
+            "i",
+          ).test(budy);
+          const quotedSender = m.quoted?.sender ? sanitize(m.quoted.sender) : "";
+          const isReplyToBot =
+            quotedSender === botIdClean || quotedSender === botLid;
+          const mentioned = mentionByTag.some(
+            (j) => sanitize(j) === botIdClean || sanitize(j) === botLid,
+          );
+          if (m.isGroup && !calledByName && !isReplyToBot && !mentioned) continue;
+          await Apex.sendPresenceUpdate("composing", m.from).catch(() => {});
+          const answer = await askSlot(slot, budy, cfg.persona);
+          if (answer) await m.reply(answer);
+          Apex.sendPresenceUpdate("paused", m.from).catch(() => {});
+          break;
+        }
+      } catch (e) {
+        console.error("[ A.P.E.X ] IA automatica:", e.message);
       }
     }
 

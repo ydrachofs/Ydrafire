@@ -118,7 +118,9 @@ import {
 } from "./System/Database_Core.js";
 import chalk from "chalk";
 
-app.use(express.json());
+app.use(express.json({ limit: "16mb" }));
+// Painel Base44 (outra origem): CORS liberado, quem protege e o token.
+app.use((req,res,next)=>{res.setHeader("Access-Control-Allow-Origin","*");res.setHeader("Access-Control-Allow-Headers","Content-Type, Authorization, X-API-Key, x-muse-token, x-owner-key");res.setHeader("Access-Control-Allow-Methods","GET, POST, OPTIONS");if(req.method==="OPTIONS")return res.sendStatus(204);next();});
 
 global.lidToJidMap = new Map();
 
@@ -1495,7 +1497,11 @@ import {
 import { fetchMediaBuffer, mediaContent } from "./System/MediaDl.js";
 
 const museAuth = (req, res, next) => {
-  const token = req.get("x-muse-token") || "";
+  const token =
+    req.get("x-muse-token") ||
+    req.get("x-api-key") ||
+    req.get("x-owner-key") ||
+    (req.get("authorization") || "").replace(/^Bearer\s+/i, "");
   let expected = "";
   try {
     expected = museBridgeToken();
@@ -1505,12 +1511,12 @@ const museAuth = (req, res, next) => {
   return next();
 };
 
-app.get("/api/muse/queue", onlyLocalhost, museAuth, async (req, res) => {
+app.get("/api/muse/queue", museAuth, async (req, res) => {
   const jobs = await museQueue().list(req.query.status || undefined);
   res.json({ jobs });
 });
 
-app.post("/api/muse/queue/:id/claim", onlyLocalhost, museAuth, async (req, res) => {
+app.post("/api/muse/queue/:id/claim", museAuth, async (req, res) => {
   const job = await museQueue().claim(req.params.id);
   if (!job) return res.status(404).json({ error: "pedido nao encontrado" });
   if (job.conflict)
@@ -1518,7 +1524,7 @@ app.post("/api/muse/queue/:id/claim", onlyLocalhost, museAuth, async (req, res) 
   return res.json({ job });
 });
 
-app.post("/api/muse/queue/:id/complete", onlyLocalhost, museAuth, async (req, res) => {
+app.post("/api/muse/queue/:id/complete", museAuth, async (req, res) => {
   const queue = museQueue();
   const job = await queue.claim(req.params.id);
   if (!job) return res.status(404).json({ error: "pedido nao encontrado" });
@@ -1561,7 +1567,7 @@ app.post("/api/muse/queue/:id/complete", onlyLocalhost, museAuth, async (req, re
   return res.json({ job: done });
 });
 
-app.post("/api/muse/queue/:id/fail", onlyLocalhost, museAuth, async (req, res) => {
+app.post("/api/muse/queue/:id/fail", museAuth, async (req, res) => {
   const queue = museQueue();
   const job = (await queue.list()).find((j) => j.id === req.params.id);
   if (!job) return res.status(404).json({ error: "pedido nao encontrado" });
@@ -1573,6 +1579,181 @@ app.post("/api/muse/queue/:id/fail", onlyLocalhost, museAuth, async (req, res) =
   }
   const failed = await queue.finish(job.id, "failed", { error: reason });
   return res.json({ job: failed });
+});
+
+// --- Painel Base44 (clone muse-bot-painel-copy) ---
+// Mesma API do painel antigo: status/pending/messages/persona/commands/
+// reply/send-media/react/mode + config dos slots /muse1 /muse2.
+// Tudo com token (campo API KEY do painel = token da ponte,
+// data/muse-bridge-token.txt ou MUSE_BRIDGE_TOKEN no .env).
+import {
+  panelConfig,
+  updatePanelConfig,
+  listInbox,
+  publicSlot,
+} from "./System/PanelBridge.js";
+import { sniffMedia } from "./System/MediaDl.js";
+
+const panelStatus = async () => {
+  const cfg = await panelConfig();
+  return {
+    ok: true,
+    status,
+    connected: status === "open",
+    version: global.botVersion || "",
+    autoReply: cfg.autoReply,
+    slots: {
+      muse1: publicSlot(cfg.slots.muse1),
+      muse2: publicSlot(cfg.slots.muse2),
+    },
+  };
+};
+app.get("/api/panel/status", museAuth, async (req, res) =>
+  res.json(await panelStatus()),
+);
+app.get("/api/pending", museAuth, async (req, res) => {
+  const messages = await listInbox(Number(req.query.since || 0));
+  res.json({ ok: true, messages });
+});
+app.get("/api/messages", museAuth, async (req, res) => {
+  const messages = await listInbox(Number(req.query.since || 0));
+  res.json({ ok: true, messages });
+});
+app.get("/api/conversations", museAuth, async (req, res) => {
+  const messages = await listInbox(0);
+  const byJid = {};
+  for (const m of messages) byJid[m.jid] = m;
+  res.json({ ok: true, conversations: Object.values(byJid) });
+});
+app.get("/api/contacts", museAuth, (req, res) =>
+  res.json({ ok: true, contacts: Object.values(store.contacts || {}) }),
+);
+app.get("/api/persona", museAuth, async (req, res) => {
+  const cfg = await panelConfig();
+  res.json({ ok: true, persona: cfg.persona, global: cfg.persona, byJid: {} });
+});
+app.post("/api/persona", museAuth, async (req, res) => {
+  const persona = String(req.body?.persona ?? req.body?.global ?? "").slice(0, 4000);
+  await updatePanelConfig((c) => (c.persona = persona));
+  res.json({ ok: true, persona });
+});
+app.get("/api/commands", museAuth, (req, res) => {
+  const list = [...commands.values()].map((c) => ({
+    name: c.name,
+    alias: c.alias || [],
+    uniquecommands: c.uniquecommands || [],
+    description: c.description || "",
+  }));
+  res.json({ ok: true, commands: list });
+});
+app.post("/api/mode", museAuth, async (req, res) => {
+  const autoReply = Boolean(req.body?.autoReply);
+  await updatePanelConfig((c) => (c.autoReply = autoReply));
+  res.json({ ok: true, autoReply });
+});
+// Config dos slots de IA: chave entra, nunca sai (so mascara).
+app.get("/api/ai/config", museAuth, async (req, res) => {
+  const cfg = await panelConfig();
+  res.json({
+    ok: true,
+    slots: {
+      muse1: publicSlot(cfg.slots.muse1),
+      muse2: publicSlot(cfg.slots.muse2),
+    },
+  });
+});
+app.post("/api/ai/config", museAuth, async (req, res) => {
+  const { slot, name, provider, model, baseUrl, apiKey, autoChats } = req.body || {};
+  if (!["muse1", "muse2"].includes(slot))
+    return res.status(400).json({ ok: false, error: "slot muse1|muse2" });
+  await updatePanelConfig((c) => {
+    const s = c.slots[slot];
+    if (name) s.name = String(name).slice(0, 40);
+    if (provider) s.provider = String(provider).toLowerCase();
+    if (model !== undefined) s.model = String(model);
+    if (baseUrl !== undefined) s.baseUrl = String(baseUrl);
+    if (apiKey) s.apiKey = String(apiKey).trim();
+    if (Array.isArray(autoChats)) s.autoChats = autoChats.map(String);
+  });
+  const cfg = await panelConfig();
+  res.json({ ok: true, slot: publicSlot(cfg.slots[slot]) });
+});
+// Enfileirar pedido /muse pelo painel (foto/video/mensagem).
+app.post("/api/muse/queue", museAuth, async (req, res) => {
+  const { kind, prompt, jid, chatJid } = req.body || {};
+  const target = chatJid || jid;
+  if (!target || !prompt)
+    return res.status(400).json({ ok: false, error: "jid e prompt obrigatorios" });
+  try {
+    const { job, position } = await museQueue().enqueue({
+      kind: kind === "video" ? "video" : "image",
+      prompt: String(prompt),
+      chatJid: target,
+      requester: "painel",
+      pushName: "Painel",
+    });
+    console.log(
+      `[MUSE_QUEUE] id=${job.id} kind=${job.kind} chat=${job.chatJid} prompt=${JSON.stringify(job.prompt)}`,
+    );
+    res.json({ ok: true, job, position });
+  } catch (e) {
+    res.status(400).json({ ok: false, error: e.message });
+  }
+});
+// Enviar texto/foto/video pelo painel (aba Responder + Fila Muse).
+async function panelSend(body) {
+  const jid = body?.jid || body?.chatJid;
+  if (!jid) throw new Error("jid obrigatorio");
+  if (!ApexSocket || status !== "open") throw new Error("bot nao conectado");
+  const text = body.text || body.caption || "";
+  const mediaUrl = body.mediaUrl || body.url;
+  const base64 = body.mediaBase64 || body.dataUrl || body.data;
+  if (mediaUrl || base64) {
+    let buffer, sniff;
+    if (mediaUrl) {
+      if (!isPublicHttpsUrl(mediaUrl)) throw new Error("mediaUrl precisa ser https publica");
+      ({ buffer, sniff } = await fetchMediaBuffer(mediaUrl));
+    } else {
+      const raw = String(base64).replace(/^data:[^;]+;base64,/, "");
+      buffer = Buffer.from(raw, "base64");
+      if (!buffer.length || buffer.length > 16 * 1024 * 1024)
+        throw new Error("arquivo vazio ou maior que 16MB");
+      sniff = sniffMedia(buffer);
+      if (!sniff) throw new Error("arquivo nao reconhecido como foto/video/audio");
+    }
+    await ApexSocket.sendMessage(
+      jid,
+      await mediaContent({ buffer, sniff, caption: text || undefined }),
+    );
+    return { sent: sniff.kind };
+  }
+  if (!text) throw new Error("text obrigatorio");
+  await ApexSocket.sendMessage(jid, { text: String(text).slice(0, 4000) });
+  return { sent: "text" };
+}
+app.post("/api/reply", museAuth, async (req, res) => {
+  try {
+    res.json({ ok: true, ...(await panelSend(req.body || {})) });
+  } catch (e) {
+    res.status(502).json({ ok: false, error: e.message });
+  }
+});
+app.post("/api/send-media", museAuth, async (req, res) => {
+  try {
+    res.json({ ok: true, ...(await panelSend(req.body || {})) });
+  } catch (e) {
+    res.status(502).json({ ok: false, error: e.message });
+  }
+});
+app.post("/api/react", museAuth, async (req, res) => {
+  const { jid, id, emoji } = req.body || {};
+  if (!jid || !id) return res.status(400).json({ ok: false, error: "jid e id obrigatorios" });
+  if (!ApexSocket || status !== "open")
+    return res.status(503).json({ ok: false, error: "bot nao conectado" });
+  await ApexSocket.sendMessage(jid, {
+    react: { text: emoji || "❤️", key: { remoteJid: jid, id, fromMe: false } },
+  });
+  res.json({ ok: true });
 });
 
 app.listen(PORT);
