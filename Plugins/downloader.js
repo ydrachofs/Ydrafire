@@ -1,4 +1,5 @@
 import axios from "axios";
+import { downloadYouTube } from "../System/YouTubeDl.js";
 let mergedCommands = ["dl", "download"];
 
 const TT =
@@ -165,12 +166,19 @@ const sp = dead("Spotify"); const spOld = async (url) => {
 };
 
 const yt = async (url) => {
-  const { data: d } = await axios.get(
-    `https://api-faa.my.id/faa/ytmp3?url=${encodeURIComponent(url)}`,
-  );
-  if (!d.status || !d.result?.mp3)
-    throw new Error(d.result?.msg || d.message || "YouTube API error");
-  return { url: d.result.mp3, title: d.result.title || "audio" };
+  try {
+    const { data: d } = await axios.get(
+      `https://api-faa.my.id/faa/ytmp3?url=${encodeURIComponent(url)}`,
+    );
+    if (!d.status || !d.result?.mp3)
+      throw new Error(d.result?.msg || d.message || "YouTube API error");
+    return { url: d.result.mp3, title: d.result.title || "audio" };
+  } catch (err) {
+    // API recusa por IP (403 no Colab etc.): baixa local com yt-dlp.
+    console.log(`[ A.P.E.X ] API yt falhou (${err.message}), usando yt-dlp...`);
+    const file = await downloadYouTube("mp3", url);
+    return { buffer: file.buffer, title: file.title, fileName: file.fileName };
+  }
 };
 
 const sf = dead("Sfile"); const sfOld = async (url) => {
@@ -454,9 +462,9 @@ YouTube (áudio) • MediaFire
           await Apex.sendMessage(
             m.from,
             {
-              audio: { url: r.url },
+              audio: r.buffer || { url: r.url },
               mimetype: "audio/mpeg",
-              fileName: `${r.title || "audio"}.mp3`,
+              fileName: r.fileName || `${r.title || "audio"}.mp3`,
             },
             { quoted: m },
           );
