@@ -115,7 +115,7 @@ export function buildYtDlpArgs(kind, target, outTemplate, ffmpeg, extra = []) {
   if (kind === "mp3") {
     args.push(
       "-f", "bestaudio/best",
-      "-x", "--audio-format", "mp3", "--audio-quality", "5",
+      "-x", "--audio-format", "m4a", "--audio-quality", "5",
     );
   } else {
     // 480p no maximo: qualidade boa sem estourar o limite do WhatsApp.
@@ -236,6 +236,11 @@ export async function downloadYouTube(kind, target, opts = {}) {
 
     const ext = (path.extname(media).slice(1) || kind).toLowerCase();
     const buffer = await fs.promises.readFile(filePath);
+    if (kind === "mp3" && ext === "m4a" && buffer.subarray(4, 8).toString("latin1") !== "ftyp") {
+      throw new Error(
+        "yt-dlp gerou audio invalido (container errado). Atualiza o yt-dlp/ffmpeg e tenta de novo.",
+      );
+    }
     if (kind === "mp3" && ext === "mp3" && !looksLikeMp3(buffer)) {
       throw new Error(
         "yt-dlp gerou arquivo .mp3 invalido (container errado). Atualiza o yt-dlp/ffmpeg e tenta de novo.",

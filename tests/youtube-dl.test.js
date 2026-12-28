@@ -27,14 +27,14 @@ test("args mp4 preferem avc1 https (m3u8/vp9 da 403) e mp3 extrai audio", () => 
   assert.ok(fmt.includes("height<=480"));
   assert.equal(mp4.at(-2), "--");
   const mp3 = buildYtDlpArgs("mp3", "https://youtu.be/x", "/tmp/media.%(ext)s", "ffmpeg");
-  assert.ok(mp3.includes("--audio-format") && mp3.includes("mp3"));
+  assert.ok(mp3.includes("--audio-format") && mp3.includes("m4a"));
 });
 
 test("baixa via runner falso e devolve buffer com titulo", async () => {
   const runner = async (cmd, args) => {
     const template = args[args.indexOf("-o") + 1];
     const dir = path.dirname(template);
-    await fs.promises.writeFile(path.join(dir, "media.mp3"), Buffer.concat([Buffer.from("ID3"), Buffer.alloc(2045, 1)]));
+    await fs.promises.writeFile(path.join(dir, "media.m4a"), Buffer.concat([Buffer.from([0,0,0,24]), Buffer.from("ftypM4A "), Buffer.alloc(2036, 1)]));
     await fs.promises.writeFile(
       path.join(dir, "media.info.json"),
       JSON.stringify({ title: "Eu sou 157", duration: 213.4 }),
@@ -48,7 +48,7 @@ test("baixa via runner falso e devolve buffer com titulo", async () => {
   });
   assert.equal(out.buffer.length, 2048);
   assert.equal(out.title, "Eu sou 157");
-  assert.equal(out.fileName, "Eu sou 157.mp3");
+  assert.equal(out.fileName, "Eu sou 157.m4a");
 });
 
 test("403 tenta outro player client e consegue", async () => {
@@ -91,8 +91,8 @@ test("audio vai puro: sem externalAdReply, ptt false, seconds e mime certos", as
   const runner = async (cmd, args) => {
     const dir = path.dirname(args[args.indexOf("-o") + 1]);
     await fs.promises.writeFile(
-      path.join(dir, "media.mp3"),
-      Buffer.concat([Buffer.from("ID3"), Buffer.alloc(1021, 1)]),
+      path.join(dir, "media.m4a"),
+      Buffer.concat([Buffer.from([0,0,0,24]), Buffer.from("ftypM4A "), Buffer.alloc(1012, 1)]),
     );
     await fs.promises.writeFile(
       path.join(dir, "media.info.json"),
@@ -103,10 +103,10 @@ test("audio vai puro: sem externalAdReply, ptt false, seconds e mime certos", as
   const file = await downloadYouTube("mp3", "https://youtube.com/watch?v=dQw4w9WgXcQ", {
     runner, bin, ffmpeg: "ffmpeg",
   });
-  assert.equal(file.mimetype, "audio/mpeg");
+  assert.equal(file.mimetype, "audio/mp4");
   assert.equal(file.seconds, 213);
   const content = audioMessageContent(file);
-  assert.equal(content.mimetype, "audio/mpeg");
+  assert.equal(content.mimetype, "audio/mp4");
   assert.equal(content.ptt, false);
   assert.equal(content.seconds, 213);
   assert.ok(!("contextInfo" in content));

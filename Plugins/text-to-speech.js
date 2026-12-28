@@ -1,4 +1,5 @@
 import tts from "google-tts-api";
+import { fetchMediaBuffer, mediaContent } from "../System/MediaDl.js";
 
 let mergedCommands = [
   "say", "speak", "tts",
@@ -41,11 +42,8 @@ export default {
           host: "https://translate.google.com",
           splitPunct: ",.?",
         });
-        await Apex.sendMessage(
-          m.from,
-          { audio: { url: urls[0].url }, mimetype: "audio/mpeg" },
-          { quoted: m }
-        );
+        const ttsAudio = await fetchMediaBuffer(urls[0].url);
+        await Apex.sendMessage(m.from, await mediaContent(ttsAudio), { quoted: m });
       } catch (e) {
         m.reply(`An error occurred!: ${e.message}`);
       }

@@ -1,5 +1,6 @@
 import axios from "axios";
 import { audioMessageContent, downloadYouTube } from "../System/YouTubeDl.js";
+import { downloadWithYtDlp, fetchMediaBuffer, mediaContent, sendUrlOrFallback } from "../System/MediaDl.js";
 let mergedCommands = ["dl", "download"];
 
 const TT =
@@ -104,7 +105,7 @@ const fb = async (url) => {
 };
 
 const dead = (name) => async () => { throw new Error(`Provedor de download de ${name} fora do ar no momento. Tenta outro link/plataforma.`); };
-const tw = dead("Twitter/X"); const twOld = async (url) => {
+const tw = async (url) => downloadWithYtDlp(url, "video"); const twOld = async (url) => {
   const { data: d } = await axios.get(
     `https://api.nexray.web.id/downloader/twitter?url=${encodeURIComponent(url)}`,
   );
@@ -113,7 +114,7 @@ const tw = dead("Twitter/X"); const twOld = async (url) => {
   return { type: d.result.type, data: d.result.download_url };
 };
 
-const vd = dead("Videy"); const vdOld = async (url) => {
+const vd = async (url) => downloadWithYtDlp(url, "video"); const vdOld = async (url) => {
   const { data: d } = await axios.get(
     `https://api.nexray.web.id/downloader/videy?url=${encodeURIComponent(url)}`,
   );
@@ -130,7 +131,7 @@ const mf = async (url) => {
   return d.result;
 };
 
-const th = dead("Threads"); const thOld = async (url) => {
+const th = async (url) => downloadWithYtDlp(url, "video"); const thOld = async (url) => {
   const { data: d } = await axios.get(
     `https://api.nexray.web.id/downloader/threads?url=${encodeURIComponent(url)}`,
   );
@@ -147,7 +148,7 @@ const mg = dead("Mega"); const mgOld = async (url) => {
   return d.result;
 };
 
-const sc = dead("SoundCloud"); const scOld = async (url) => {
+const sc = async (url) => downloadWithYtDlp(url, "audio"); const scOld = async (url) => {
   const { data: d } = await axios.get(
     `https://api.nexray.web.id/downloader/soundcloud?url=${encodeURIComponent(url)}`,
   );
@@ -165,21 +166,7 @@ const sp = dead("Spotify"); const spOld = async (url) => {
   return d.result;
 };
 
-const yt = async (url) => {
-  try {
-    const { data: d } = await axios.get(
-      `https://api-faa.my.id/faa/ytmp3?url=${encodeURIComponent(url)}`,
-    );
-    if (!d.status || !d.result?.mp3)
-      throw new Error(d.result?.msg || d.message || "YouTube API error");
-    return { url: d.result.mp3, title: d.result.title || "audio" };
-  } catch (err) {
-    // API recusa por IP (403 no Colab etc.): baixa local com yt-dlp.
-    console.log(`[ A.P.E.X ] API yt falhou (${err.message}), usando yt-dlp...`);
-    const file = await downloadYouTube("mp3", url);
-    return { ...file };
-  }
-};
+const yt = async (url) => downloadYouTube("mp3", url);
 
 const sf = dead("Sfile"); const sfOld = async (url) => {
   const { data: d } = await axios.get(
@@ -220,270 +207,104 @@ YouTube (áudio) • MediaFire
     if (doReact) await doReact("📥");
 
     try {
+      // Toda midia vai como buffer validado (System/MediaDl.js):
+      // {video:{url}} sem UA tomava 403 do CDN e virava fantasma.
+      const sendFile = async (file, caption) =>
+        Apex.sendMessage(m.from, await mediaContent({ ...file, caption }), { quoted: m });
+      const sendUrls = async (urls, kind = "video") => {
+        for (const link of [].concat(urls).filter(Boolean)) {
+          try {
+            const { buffer, sniff } = await fetchMediaBuffer(link);
+            await Apex.sendMessage(m.from, await mediaContent({ buffer, sniff }), { quoted: m });
+          } catch (err) {
+            console.log(`[ A.P.E.X ] CDN falhou (${err.message}), yt-dlp na pagina...`);
+            await sendFile(await downloadWithYtDlp(url.url, kind));
+            break;
+          }
+        }
+      };
+
       switch (url.type) {
         case "tt": {
-          const r = await tt(url.url);
-          if (r.type === "video") {
-            await Apex.sendMessage(
-              m.from,
-              { video: { url: r.data }, mimetype: "video/mp4" },
-              { quoted: m },
-            );
-          } else if (r.type === "image") {
-            if (!r.data || r.data.length === 0)
-              throw new Error("No image data found");
-            if (r.data.length === 1) {
-              await Apex.sendMessage(
-                m.from,
-                { image: { url: r.data[0] } },
-                { quoted: m },
-              );
-            } else {
-              for (let img of r.data) {
-                await Apex.sendMessage(
-                  m.from,
-                  { image: { url: img } },
-                  { quoted: m },
-                );
-              }
-            }
+          try {
+            const r = await tt(url.url);
+            await sendUrls(r.data, "video");
+          } catch {
+            await sendFile(await downloadWithYtDlp(url.url, "video"));
           }
           break;
         }
-
         case "ig": {
-          const { urls, isVideo } = await ig(url.url);
-          if (!urls || urls.length === 0) throw new Error("No media found");
-          for (let link of urls) {
-            if (isVideo) {
-              await Apex.sendMessage(
-                m.from,
-                { video: { url: link }, mimetype: "video/mp4" },
-                { quoted: m },
-              );
-            } else {
-              await Apex.sendMessage(
-                m.from,
-                { image: { url: link } },
-                { quoted: m },
-              );
-            }
+          try {
+            const { urls } = await ig(url.url);
+            if (!urls.length) throw new Error("No media found");
+            await sendUrls(urls);
+          } catch {
+            await sendFile(await downloadWithYtDlp(url.url, "video"));
           }
           break;
         }
-
         case "pin": {
-          const meds = await pin(url.url);
-          if (!meds || meds.length === 0) throw new Error("No media found");
-          const imgs = meds.filter((m) => m.type === "image");
-          if (imgs.length > 0) {
-            for (let img of imgs) {
-              await Apex.sendMessage(
-                m.from,
-                { image: { url: img.url } },
-                { quoted: m },
-              );
-            }
-          } else {
-            const vid = meds.find((m) => m.type === "video");
-            const gif = meds.find((m) => m.type === "gif");
-            if (vid) {
-              await Apex.sendMessage(
-                m.from,
-                { video: { url: vid.url }, mimetype: "video/mp4" },
-                { quoted: m },
-              );
-            } else if (gif) {
-              await Apex.sendMessage(
-                m.from,
-                { video: { url: gif.url }, gifPlayback: true },
-                { quoted: m },
-              );
-            }
+          try {
+            const meds = await pin(url.url);
+            const links = (meds || []).map((x) => x.url).filter(Boolean);
+            if (!links.length) throw new Error("No media found");
+            // so a melhor: original/video primeiro, sem flood de tamanhos
+            const best = meds.find((x) => x.type === "video") || meds.at(-1);
+            await sendUrls([best.url]);
+          } catch {
+            await sendFile(await downloadWithYtDlp(url.url, "video"));
           }
           break;
         }
-
         case "fb": {
-          const med = await fb(url.url);
-          if (med.video_hd || med.video_sd) {
-            const vu = med.video_hd || med.video_sd;
-            await Apex.sendMessage(
-              m.from,
-              { video: { url: vu }, mimetype: "video/mp4" },
-              { quoted: m },
-            );
-          } else if (med.photo_image) {
-            await Apex.sendMessage(
-              m.from,
-              { image: { url: med.photo_image } },
-              { quoted: m },
-            );
-          } else {
-            throw new Error(
-              "No downloadable media found in this Facebook post",
-            );
+          try {
+            const med = await fb(url.url);
+            const link = med.video_hd || med.video_sd || med.photo_image;
+            if (!link) throw new Error("No downloadable media found");
+            await sendUrls([link]);
+          } catch {
+            await sendFile(await downloadWithYtDlp(url.url, "video"));
           }
           break;
         }
-
-        case "tw": {
-          const r = await tw(url.url);
-          if (r.type === "image") {
-            if (!r.data || r.data.length === 0)
-              throw new Error("No image data found");
-            for (let img of r.data) {
-              await Apex.sendMessage(
-                m.from,
-                { image: { url: img.url } },
-                { quoted: m },
-              );
-            }
-          } else if (r.type === "video") {
-            if (!r.data || r.data.length === 0)
-              throw new Error("No video data found");
-            const vqs = r.data.filter((item) => item.type === "mp4");
-            let best =
-              vqs.find((v) => v.resolusi === "768p") ||
-              vqs.find((v) => v.resolusi === "640p") ||
-              vqs.find((v) => v.resolusi === "426p") ||
-              vqs[0];
-            if (best) {
-              await Apex.sendMessage(
-                m.from,
-                { video: { url: best.url }, mimetype: "video/mp4" },
-                { quoted: m },
-              );
-            } else {
-              throw new Error("No video URL found");
-            }
-          }
+        case "tw":
+        case "vd":
+        case "th": {
+          const fn = { tw, vd, th }[url.type];
+          await sendFile(await fn(url.url));
           break;
         }
-
-        case "vd": {
-          const vu = await vd(url.url);
-          await Apex.sendMessage(
-            m.from,
-            { video: { url: vu }, mimetype: "video/mp4" },
-            { quoted: m },
-          );
+        case "sc": {
+          await sendFile(await sc(url.url));
           break;
         }
-
         case "mf": {
           const r = await mf(url.url);
+          if (!r.download_url) throw new Error("MediaFire sem link direto");
+          const { buffer } = await fetchMediaBuffer(r.download_url);
           await Apex.sendMessage(
             m.from,
             {
-              document: { url: r.download_url },
-              fileName: r.filename,
-              mimetype: r.mime?.includes("/")
-                ? r.mime
-                : "application/octet-stream",
+              document: buffer,
+              fileName: r.filename || "arquivo",
+              mimetype: r.mime?.includes("/") ? r.mime : "application/octet-stream",
               caption: `*MediaFire Download*\n\n📄 *Filename:* ${r.filename}\n📦 *Size:* ${r.size}`,
             },
             { quoted: m },
           );
           break;
         }
-
-        case "th": {
-          const meds = await th(url.url);
-          if (!meds || meds.length === 0) throw new Error("No media found");
-          const vids = meds.filter((m) => m.thumbnail && m.thumbnail !== "-");
-          const imgs = meds.filter((m) => !m.thumbnail || m.thumbnail === "-");
-          if (vids.length > 0) {
-            await Apex.sendMessage(
-              m.from,
-              { video: { url: vids[0].url }, mimetype: "video/mp4" },
-              { quoted: m },
-            );
-          } else if (imgs.length > 0) {
-            for (let img of imgs) {
-              await Apex.sendMessage(
-                m.from,
-                { image: { url: img.url } },
-                { quoted: m },
-              );
-            }
-          }
-          break;
-        }
-
-        case "mg": {
-          const r = await mg(url.url);
-          const durl = Array.isArray(r.download_url)
-            ? r.download_url[0]
-            : r.download_url;
-          await Apex.sendMessage(
-            m.from,
-            {
-              document: { url: durl },
-              fileName: r.filename,
-              mimetype: r.mimetype || "application/octet-stream",
-              caption: `*Mega Download*\n\n📄 *Filename:* ${r.filename}\n📦 *Size:* ${r.filesize}`,
-            },
-            { quoted: m },
-          );
-          break;
-        }
-
-        case "sc": {
-          const r = await sc(url.url);
-          await Apex.sendMessage(
-            m.from,
-            {
-              audio: { url: r.url },
-              mimetype: "audio/mpeg",
-              fileName: r.fileName,
-            },
-            { quoted: m },
-          );
-          break;
-        }
-
-        case "sp": {
-          const r = await sp(url.url);
-          await Apex.sendMessage(
-            m.from,
-            {
-              audio: { url: r.url },
-              mimetype: "audio/mpeg",
-              fileName: `${r.title || "audio"} - ${r.artist || ""}.mp3`,
-            },
-            { quoted: m },
-          );
-          break;
-        }
-
         case "yt": {
           const r = await yt(url.url);
-          await Apex.sendMessage(
-            m.from,
-            r.buffer
-              ? audioMessageContent(r)
-              : { audio: { url: r.url }, mimetype: "audio/mpeg", ptt: false },
-            { quoted: m },
-          );
+          await Apex.sendMessage(m.from, audioMessageContent(r), { quoted: m });
           break;
         }
-
+        case "mg":
+        case "sp":
         case "sf": {
-          const r = await sf(url.url);
-          await Apex.sendMessage(
-            m.from,
-            {
-              document: { url: r.url },
-              fileName: r.file_name,
-              mimetype:
-                r.mimetype === "7ZIP"
-                  ? "application/x-7z-compressed"
-                  : "application/octet-stream",
-              caption: `*Sfile Download*\n\n📄 *Filename:* ${r.file_name}\n📦 *Size:* ${r.size}`,
-            },
-            { quoted: m },
-          );
+          const fn = { mg, sp, sf }[url.type];
+          await fn(url.url); // provedor fora do ar: erro claro
           break;
         }
       }

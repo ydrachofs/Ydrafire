@@ -4,6 +4,7 @@ import { searchit } from "@fantox01/search-it";
 import { ringtone, wallpaper } from "../System/Scrapers.js";
 import { makeSticker } from "../System/Sticker.js";
 import { getLyrics } from "@fantox01/lyrics-scraper";
+import { fetchMediaBuffer, mediaContent } from "../System/MediaDl.js";
 
 let mergedCommands = [
   "google",
@@ -182,15 +183,8 @@ export default {
         let resultRT = await ringtone(text);
         if (!resultRT?.length) return m.reply('❌ Nenhum ringtone encontrado.');
         let resultR = resultRT[Math.floor(Math.random() * resultRT.length)];
-        await Apex.sendMessage(
-          m.from,
-          {
-            audio: { url: resultR.audio },
-            fileName: text + ".mp3",
-            mimetype: "audio/mpeg",
-          },
-          { quoted: m },
-        );
+        const ring = await fetchMediaBuffer(resultR.audio);
+        await Apex.sendMessage(m.from, await mediaContent({ ...ring, title: text }), { quoted: m });
         break;
 
       case "weather":

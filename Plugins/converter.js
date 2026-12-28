@@ -8,6 +8,7 @@ const ffmpegPath = resolveFfmpeg();
 import PDFDocument from "pdfkit";
 import { CatboxUpload } from "../System/Uploader.js";
 import { getBuffer } from "../System/Function2.js";
+import { mediaContent, sniffMedia } from "../System/MediaDl.js";
 
 import util from "util";
 let mergedCommands = [
@@ -162,7 +163,7 @@ export default {
         let media = await quoted.download();
         await Apex.sendPresenceUpdate("recording", m.from);
         let audio = await toAudio(media, "mp4");
-        Apex.sendMessage(
+        await Apex.sendMessage(
           m.from,
           {
             document: audio,
@@ -197,9 +198,9 @@ export default {
         let media2 = await quoted.download();
         await Apex.sendPresenceUpdate("recording", m.from);
         let audio2 = await toAudio(media2, "mp4");
-        Apex.sendMessage(
+        await Apex.sendMessage(
           m.from,
-          { audio: audio2, mimetype: "audio/mpeg" },
+          await mediaContent({ buffer: audio2, sniff: sniffMedia(audio2) }),
           { quoted: m },
         );
         break;

@@ -1,5 +1,6 @@
 import axios from "axios";
 import { audioMessageContent, downloadYouTube } from "../System/YouTubeDl.js";
+import { fetchMediaBuffer, mediaContent } from "../System/MediaDl.js";
 
 let mergedCommands = [
   "play",
@@ -24,29 +25,12 @@ const extractUrl = (text) => {
 // API externa primeiro (rapida); se ela recusar (403 pelo IP do Colab,
 // CDN bloqueando o fetch etc.), baixa local com yt-dlp e manda o buffer.
 async function sendAudio(Apex, m, { url, query, botName }) {
-  try {
-    const endpoint = url
-      ? `https://api-faa.my.id/faa/ytmp3?url=${encodeURIComponent(url)}`
-      : `https://api-faa.my.id/faa/ytplay?query=${encodeURIComponent(query)}`;
-    const { data } = await axios.get(endpoint);
-    if (!data.status || !data.result?.mp3) {
-      throw new Error(data.message || "API de audio falhou");
-    }
-    const { mp3 } = data.result;
-    // Audio puro, sem externalAdReply (ver System/YouTubeDl.js).
-    await Apex.sendMessage(
-      m.from,
-      { audio: { url: mp3 }, mimetype: "audio/mpeg", ptt: false },
-      { quoted: m },
-    );
-    return;
-  } catch (err) {
-    console.log(`[ A.P.E.X ] API mp3 falhou (${err.message}), usando yt-dlp...`);
-  }
+  // Direto no yt-dlp em m4a: o mp3 da API (audio/mpeg) virava audio
+  // fantasma — aparecia na tela do bot e nao chegava no usuario.
   const target = url || `ytsearch1:${query}`;
   const file = await downloadYouTube("mp3", target);
   console.log(
-    `[ A.P.E.X ] mp3 pronto: ${file.fileName} ${(file.buffer.length / 1048576).toFixed(1)}MB ${file.mimetype} ${file.seconds || "?"}s, enviando...`,
+    `[ A.P.E.X ] audio pronto: ${file.fileName} ${(file.buffer.length / 1048576).toFixed(1)}MB ${file.mimetype} ${file.seconds || "?"}s, enviando...`,
   );
   await Apex.sendMessage(m.from, audioMessageContent(file), { quoted: m });
 }
@@ -77,13 +61,10 @@ async function sendVideo(Apex, m, { url, query, botName }) {
     if (!data.status || !data.result?.download_url) {
       throw new Error(data.message || "API de video falhou");
     }
+    const { buffer, sniff } = await fetchMediaBuffer(data.result.download_url);
     await Apex.sendMessage(
       m.from,
-      {
-        video: { url: data.result.download_url },
-        mimetype: "video/mp4",
-        caption: `🎬 *Video Downloaded*\n\n> Powered by ${botName}`,
-      },
+      await mediaContent({ buffer, sniff, caption: `🎬 *Video Downloaded*\n\n> Powered by ${botName}` }),
       { quoted: m },
     );
     return;
