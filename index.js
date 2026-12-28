@@ -9,6 +9,7 @@ import {
   downloadMediaMessage,
   jidDecode,
   makeCacheableSignalKeyStore,
+  Browsers,
 } from "@whiskeysockets/baileys";
 import LocalAuth from "./System/LocalAuth.js";
 import fs from "fs";
@@ -508,9 +509,42 @@ const connectApex = async (trigger) => {
     set: (k, v) => msgRetryCounterCache._m.set(k, v),
     del: (k) => msgRetryCounterCache._m.delete(k),
   };
+  // Plataforma Android (nao Chrome/Ubuntu): o servidor do WhatsApp
+  // redige visualizacao unica pra companion que nao controla screenshot
+  // (web/desktop) — a mensagem chega como stub sem conteudo e o /revive
+  // nunca tem o que baixar, mesmo com decrypt/cache certos. Anunciando
+  // ANDROID_PHONE no registro, a view-once chega completa.
+  // IMPORTANTE: platformType so e gravado no pareamento. Sessao antiga
+  // (registrada como Chrome) continua redigida ate apagar
+  // System/session/ e escanear o QR de novo.
+  // Escape hatch: WA_PLATFORM=chrome volta pro comportamento antigo.
+  const useAndroidPlatform = process.env.WA_PLATFORM !== "chrome";
+  const platformMarker = path.join(
+    __dirname,
+    "System",
+    "session",
+    String(sessionId),
+    ".apex-platform",
+  );
+  if (useAndroidPlatform && state.creds?.registered) {
+    let marker = "";
+    try {
+      marker = fs.readFileSync(platformMarker, "utf8").trim();
+    } catch {}
+    if (marker !== "android")
+      console.log(
+        chalk.yellow(
+          "[ A.P.E.X ] AVISO: sessao antiga pode ter sido registrada como Chrome; " +
+            "visualizacao unica pode vir redigida (stub). Pra corrigir: pare o bot, " +
+            "apague System/session/ e escaneie o QR de novo (pareamento Android).",
+        ),
+      );
+  }
   const Apex = makeWASocket({
     logger: pino({ level: "silent" }),
-    browser: ["Ubuntu", "Chrome", "20.0.04"],
+    browser: useAndroidPlatform
+      ? Browsers.android("A.P.E.X")
+      : ["Ubuntu", "Chrome", "20.0.04"],
     auth: {
       creds: state.creds,
       // Cache de chaves Signal: evita write-then-read race que faz a
@@ -620,6 +654,17 @@ const connectApex = async (trigger) => {
     }
 
     if (connection === "open") {
+      // Pareou agora (QR/codigo nesta subida): registra que a sessao
+      // nasceu na plataforma atual, pra nao avisar de sessao Chrome antiga.
+      if (QR_GENERATE !== "invalid" || pairingRequested) {
+        try {
+          fs.mkdirSync(path.dirname(platformMarker), { recursive: true });
+          fs.writeFileSync(
+            platformMarker,
+            useAndroidPlatform ? "android" : "chrome",
+          );
+        } catch {}
+      }
       QR_GENERATE = "invalid";
       // Pre-sobe a imagem do header do /menu em background, para o
       // primeiro menu nao esperar o upload de ~2,7MB.
@@ -726,7 +771,8 @@ const connectApex = async (trigger) => {
           // Stub CIPHERTEXT = decrypt falhou; o retry do WhatsApp reenvia
           // com o mesmo id, entao NAO marca como vista aqui.
           console.log(
-            `[ A.P.E.X ] Mensagem sem conteudo (decrypt falhou?) stub=${msg.messageStubType} ` +
+            `[ A.P.E.X ] Mensagem sem conteudo (decrypt falhou ou view-once redigida?) ` +
+              `stub=${msg.messageStubType} de=${msg.key?.participant || msg.key?.remoteJid} ` +
               `${(msg.messageStubParameters || []).join(" ")} - aguardando retry`,
           );
           continue;
