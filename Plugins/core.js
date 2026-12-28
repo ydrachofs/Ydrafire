@@ -319,6 +319,7 @@ export default {
           tools: { icon: "🧰", label: "ᴛᴏᴏʟꜱ" },
           extras: { icon: "✨", label: "ᴇxᴛʀᴀꜱ" },
           hotwheels: { icon: "🏎️", label: "ʜᴏᴛ ᴡʜᴇᴇʟꜱ" },
+          muse: { icon: "🧠", label: "ᴍᴜsᴇ ɪᴀ" },
         };
 
         function formatCommands(allCommands) {

@@ -34,3 +34,14 @@ Configuracao em `.env` (criado a partir de `.env.example`): prefixo, dono (`MODS
 ## Baileys (avaliado, sem bump ainda)
 
 Atual: `7.0.0-rc14`. Latest no npm: `7.3.1` (Node >= 20, sem binario nativo novo; superficie de API usada pelo bot continua existindo — conferido instalando e importando em pasta isolada). Mesmo assim o bump nao foi feito junto: por dentro trocou `whatsapp-rust-bridge`/`libsignal 6` por `baileys-core`/`protococktail`/`libsignal 7`, e compatibilidade da sessao salva e do Termux so da para confirmar no aparelho. Proximo passo: testar o bump sozinho no Termux (backup de `System/session/` antes); se quebrar, voltar para o rc14.
+
+## Ponte /muse (foto/video gerados pela Muse)
+
+- `/muse foto <prompt>`, `/muse video <prompt>` (ou `/musefoto`, `/musevideo`; sem tipo = foto) e `/muse status`. So dono/mod. Aparece no `/menu` em Muse IA.
+- O pedido entra em fila persistente (`data/muse-queue.json`, max 10 pendentes / 3 por pessoa, expira em 24h) e o bot loga `[MUSE_QUEUE] id=... kind=... prompt=...` no terminal — e esse log que acorda a Muse mesmo com o Ikaro offline.
+- A Muse le a fila e entrega pela API **local** (so localhost + token em `data/muse-bridge-token.txt`, gerado 1x, ou `MUSE_BRIDGE_TOKEN` no `.env`):
+  - `GET /api/muse/queue?status=pending`
+  - `POST /api/muse/queue/:id/claim`
+  - `POST /api/muse/queue/:id/complete` com `{"mediaUrl":"https://..."}` (ou `{"text":"..."}`): o bot baixa o buffer validado, confere se o tipo bate com o pedido e envia no chat de origem. Falha na entrega = pedido volta pra fila.
+  - `POST /api/muse/queue/:id/fail` com `{"error":"..."}`: avisa o chat e fecha o pedido.
+- Header em todas: `x-muse-token: <token>`. Exemplo na maquina do bot (Colab/Termux): `curl -H "x-muse-token: $(cat data/muse-bridge-token.txt)" localhost:10000/api/muse/queue?status=pending`

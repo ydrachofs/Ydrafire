@@ -1484,4 +1484,95 @@ app.post("/api/pair", onlyLocalhost, async (req, res) => {
   }
 });
 
+// --- Ponte /muse (fila de foto/video pra Muse gerar) ---
+// So localhost + token: quem chama e a propria Muse na maquina onde o
+// bot roda (celula do Colab / terminal), nunca a internet.
+import {
+  museQueue,
+  museBridgeToken,
+  isPublicHttpsUrl,
+} from "./System/MuseBridge.js";
+import { fetchMediaBuffer, mediaContent } from "./System/MediaDl.js";
+
+const museAuth = (req, res, next) => {
+  const token = req.get("x-muse-token") || "";
+  let expected = "";
+  try {
+    expected = museBridgeToken();
+  } catch {}
+  if (!expected || token !== expected)
+    return res.status(401).json({ error: "token da ponte invalido" });
+  return next();
+};
+
+app.get("/api/muse/queue", onlyLocalhost, museAuth, async (req, res) => {
+  const jobs = await museQueue().list(req.query.status || undefined);
+  res.json({ jobs });
+});
+
+app.post("/api/muse/queue/:id/claim", onlyLocalhost, museAuth, async (req, res) => {
+  const job = await museQueue().claim(req.params.id);
+  if (!job) return res.status(404).json({ error: "pedido nao encontrado" });
+  if (job.conflict)
+    return res.status(409).json({ error: `pedido ja ${job.status}`, job });
+  return res.json({ job });
+});
+
+app.post("/api/muse/queue/:id/complete", onlyLocalhost, museAuth, async (req, res) => {
+  const queue = museQueue();
+  const job = await queue.claim(req.params.id);
+  if (!job) return res.status(404).json({ error: "pedido nao encontrado" });
+  if (job.conflict)
+    return res.status(409).json({ error: `pedido ja ${job.status}`, job });
+  if (!ApexSocket || status !== "open") {
+    await queue.requeue(job.id, "bot desconectado na entrega");
+    return res.status(503).json({ error: "bot nao conectado; pedido voltou pra fila" });
+  }
+  const { mediaUrl, text, caption } = req.body || {};
+  try {
+    if (mediaUrl) {
+      if (!isPublicHttpsUrl(mediaUrl))
+        throw new Error("mediaUrl precisa ser https publica");
+      const { buffer, sniff } = await fetchMediaBuffer(mediaUrl);
+      if (!sniff || sniff.kind !== job.kind)
+        throw new Error(
+          `midia gerada nao bate com o pedido (${job.kind}); recebido: ${sniff?.kind || "desconhecido"}`,
+        );
+      const cap =
+        caption ||
+        `🧠 *Muse* ${job.kind === "video" ? "🎬" : "🖼️"} ${job.prompt}\n_— A.P.E.X_`;
+      await ApexSocket.sendMessage(
+        job.chatJid,
+        await mediaContent({ buffer, sniff, caption: cap }),
+      );
+    } else if (text) {
+      await ApexSocket.sendMessage(job.chatJid, { text: String(text).slice(0, 4000) });
+    } else {
+      throw new Error("manda mediaUrl ou text");
+    }
+  } catch (err) {
+    await queue.requeue(job.id, err.message);
+    return res
+      .status(502)
+      .json({ error: `entrega falhou, pedido voltou pra fila: ${err.message}` });
+  }
+  const done = await queue.finish(job.id, "done");
+  console.log(`[MUSE_QUEUE] entregue id=${job.id} kind=${job.kind} chat=${job.chatJid}`);
+  return res.json({ job: done });
+});
+
+app.post("/api/muse/queue/:id/fail", onlyLocalhost, museAuth, async (req, res) => {
+  const queue = museQueue();
+  const job = (await queue.list()).find((j) => j.id === req.params.id);
+  if (!job) return res.status(404).json({ error: "pedido nao encontrado" });
+  const reason = String(req.body?.error || "a Muse nao conseguiu gerar").slice(0, 300);
+  if (ApexSocket && status === "open") {
+    await ApexSocket.sendMessage(job.chatJid, {
+      text: `🧠❌ Não consegui gerar ${job.kind === "video" ? "o vídeo" : "a foto"} *${job.prompt}*: ${reason}`,
+    }).catch(() => {});
+  }
+  const failed = await queue.finish(job.id, "failed", { error: reason });
+  return res.json({ job: failed });
+});
+
 app.listen(PORT);
