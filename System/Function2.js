@@ -29,9 +29,21 @@ export const getRandom = (ext) => {
   return `${Math.floor(Math.random() * 10000)}${ext}`;
 };
 
-export const getBuffer = async (url, options) => {
+// NUNCA devolver o erro como se fosse dado: quem chamava fazia
+// Buffer.from(axiosError) e o usuario via erro cru de biblioteca
+// (bug /bite 2026-12-28). Falha de rede/HTTP lanca erro claro.
+const httpError = (err, url) => {
+  const status = err?.response?.status;
+  const host = (() => { try { return new URL(url).hostname; } catch { return "servidor"; } })();
+  return new Error(
+    status
+      ? `${host} respondeu HTTP ${status}`
+      : `Sem resposta de ${host} (${err?.code || err?.message || "erro de rede"})`,
+  );
+};
+
+export const getBuffer = async (url, options = {}) => {
   try {
-    options ? options : {};
     const res = await axios({
       method: "get",
       url,
@@ -39,18 +51,20 @@ export const getBuffer = async (url, options) => {
         DNT: 1,
         "Upgrade-Insecure-Request": 1,
       },
+      timeout: 60000,
       ...options,
       responseType: "arraybuffer",
     });
-    return res.data;
+    const buffer = Buffer.from(res.data);
+    if (!buffer.length) throw new Error("Servidor devolveu arquivo vazio");
+    return buffer;
   } catch (err) {
-    return err;
+    throw err?.response || err?.code ? httpError(err, url) : err;
   }
 };
 
-export const fetchJson = async (url, options) => {
+export const fetchJson = async (url, options = {}) => {
   try {
-    options ? options : {};
     const res = await axios({
       method: "GET",
       url: url,
@@ -58,11 +72,12 @@ export const fetchJson = async (url, options) => {
         "User-Agent":
           "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/95.0.4638.69 Safari/537.36",
       },
+      timeout: 30000,
       ...options,
     });
     return res.data;
   } catch (err) {
-    return err;
+    throw httpError(err, url);
   }
 };
 
@@ -233,16 +248,27 @@ export const parseMention = (text = "") => {
 const execAsync = util.promisify(child_process.exec);
 
 export const GIFBufferToVideoBuffer = async (image) => {
-  const filename = `${Math.random().toString(36)}`;
-  const gifPath = `./System/Cache/${filename}.gif`;
-  const mp4Path = `./System/Cache/${filename}.mp4`;
-  await fs.promises.writeFile(gifPath, image);
-  await execAsync(
-    `"${ffmpegStatic}" -i "${gifPath}" -movflags faststart -pix_fmt yuv420p -vf "scale=trunc(iw/2)*2:trunc(ih/2)*2" "${mp4Path}"`
-  );
-  const buffer5 = await fs.promises.readFile(mp4Path);
-  await Promise.all([unlink(mp4Path), unlink(gifPath)]);
-  return buffer5;
+  if (!Buffer.isBuffer(image) || !image.length)
+    throw new Error("GIF invalido (buffer vazio)");
+  const filename = `${Date.now()}-${Math.random().toString(36).slice(2)}`;
+  const cacheDir = "./System/Cache";
+  const gifPath = `${cacheDir}/${filename}.gif`;
+  const mp4Path = `${cacheDir}/${filename}.mp4`;
+  // Clone novo (Colab/Termux) nao tem System/Cache: sem mkdir o
+  // writeFile morria com ENOENT depois que a API voltava a responder.
+  await fs.promises.mkdir(cacheDir, { recursive: true });
+  try {
+    await fs.promises.writeFile(gifPath, image);
+    await execAsync(
+      `"${ffmpegStatic}" -y -i "${gifPath}" -movflags faststart -pix_fmt yuv420p -vf "scale=trunc(iw/2)*2:trunc(ih/2)*2" "${mp4Path}"`,
+      { timeout: 60000 },
+    );
+    const buffer5 = await fs.promises.readFile(mp4Path);
+    if (!buffer5.length) throw new Error("ffmpeg gerou video vazio");
+    return buffer5;
+  } finally {
+    await Promise.allSettled([unlink(mp4Path), unlink(gifPath)]);
+  }
 };
 
 /**

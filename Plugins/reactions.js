@@ -1,4 +1,5 @@
-import {   fetchJson,   getBuffer,   GIFBufferToVideoBuffer, } from "../System/Function2.js";
+import { GIFBufferToVideoBuffer } from "../System/Function2.js";
+import { fetchReactionGif } from "../System/Reactions.js";
 
 let mergedCommands = [
   "bite",
@@ -115,26 +116,35 @@ export default {
       return void m.reply(
         `Invalid reaction. Use *${prefix}react* to see all of the available reactions`
       );
-    const users = mentionByTag;
-    if (m.quoted && !users.includes(m.quoted.sender))
+    const users = [...(mentionByTag || [])];
+    if (m.quoted?.sender && !users.includes(m.quoted.sender))
       users.push(m.quoted.sender);
-    while (users.length < 1) users.push(m.sender);
+    if (users.length < 1) users.push(m.sender);
     const reactant = users[0];
     const single = reactant === m.sender;
-    const { url } = await fetchJson(`https://api.waifu.pics/sfw/${reaction}`);
-    const result = await getBuffer(url);
-    const buffer = await GIFBufferToVideoBuffer(Buffer.from(result, "utf-8"));
-    await Apex.sendMessage(
-      m.from,
-      {
-        video: buffer,
-        gifPlayback: true,
-        caption: `*@${m.sender.split("@")[0]} ${suitableWords[reaction]} ${
-          single ? "Themselves" : `@${reactant.split("@")[0]}`
-        }*`,
-        mentions: [m.sender, reactant],
-      },
-      { quoted: m }
-    );
+    const caption = `*@${m.sender.split("@")[0]} ${suitableWords[reaction]} ${
+      single ? "Themselves" : `@${reactant.split("@")[0]}`
+    }*`;
+    const mentions = [m.sender, reactant];
+    // Cascata nekos.best -> otakugifs -> purrbot -> waifu.pics, GIF
+    // validado por magic bytes (ver System/Reactions.js).
+    const { buffer: gifBuffer } = await fetchReactionGif(reaction);
+    try {
+      const buffer = await GIFBufferToVideoBuffer(gifBuffer);
+      await Apex.sendMessage(
+        m.from,
+        { video: buffer, gifPlayback: true, caption, mentions },
+        { quoted: m }
+      );
+    } catch (err) {
+      // ffmpeg indisponivel/falhou: manda o GIF como imagem pra nao
+      // deixar o comando sem resposta.
+      console.log(`[ A.P.E.X ] conversao GIF->mp4 falhou (${err.message}), enviando GIF direto`);
+      await Apex.sendMessage(
+        m.from,
+        { image: gifBuffer, caption, mentions },
+        { quoted: m }
+      );
+    }
   },
 };
