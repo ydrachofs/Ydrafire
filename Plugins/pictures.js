@@ -1,4 +1,5 @@
 import axios from "axios";
+import { generateAnime } from "../System/Anime.js";
 let mergedCommands = [
   "gig",
   "gimage",
@@ -10,15 +11,39 @@ let mergedCommands = [
   "gif",
   "pin",
   "pinterest",
+  "anime",
 ];
 
 export default {
   name: "pictures",
   alias: [...mergedCommands],
-  uniquecommands: ["image", "couplepp", "gif", "pin"],
+  uniquecommands: ["image", "couplepp", "gif", "pin", "anime"],
   description: "All picture related commands",
   start: async (Apex, m, { inputCMD, text, doReact, prefix }) => {
     switch (inputCMD) {
+case "anime": {
+        if (!text) {
+          await doReact("❔");
+          return m.reply(
+            `🎨 Descreve a imagem anime!\n\nExemplo: *${prefix}anime garota de cabelo rosa na praia*`,
+          );
+        }
+        await doReact("🎨");
+        try {
+          const image = await generateAnime(text);
+          await Apex.sendMessage(
+            m.from,
+            { image, caption: `🎨 *Anime:* ${text}\n_— A.P.E.X_` },
+            { quoted: m },
+          );
+          await doReact("✅");
+        } catch (e) {
+          await doReact("❌");
+          m.reply(`❌ Não consegui gerar o anime: ${e.message}`);
+        }
+        break;
+      }
+
       case "ppcouple":
       case "couplepp":
         await doReact("❤️");
