@@ -25,7 +25,20 @@ import {
 import { classifyBotMessage } from "./System/Antibot.js";
 import { parseInteractiveReply, INTERACTIVE_RESPONSE_TYPES } from "./System/InteractiveMenu.js";
 import { scheduleReply } from "./System/ReplyDelay.js";
-import { panelConfig, askSlot, recordInbox } from "./System/PanelBridge.js";
+import {
+  panelConfig,
+  askSlot,
+  recordInbox,
+  isCalledByName,
+  slotHistory,
+  rememberSlotTurn,
+} from "./System/PanelBridge.js";
+
+// IA automatica (/muse1 on): janela de continuacao por chat+slot+pessoa
+// (respondeu pra pessoa, ela segue falando = conversa com a IA por 2min)
+// + trava anti-resposta-dupla enquanto uma resposta esta gerando.
+const autoFollowUp = new Map(); // key -> expira em (ms)
+const autoInFlight = new Set();
 
 // Anti-flood de comandos: vale sempre (desliga com CMD_LIMIT=off no .env).
 // Dono/mod nunca sao limitados.
@@ -561,7 +574,13 @@ export default async (Apex, m, commands, chatUpdate) => {
         senderClean === botLid ||
         txtSender === botNumber
       );
-      if (isGroupChatbotOn == true && isBotMentioned) {
+      const autoSlotOn =
+        budy &&
+        !itsMe &&
+        Object.values((await panelConfig().catch(() => ({ slots: {} }))).slots || {}).some(
+          (slot) => slot.autoChats?.includes(m.from) && slot.apiKey,
+        );
+      if (isGroupChatbotOn == true && isBotMentioned && !autoSlotOn) {
         try {
           await Apex.sendPresenceUpdate('composing', m.from);
           const txtChatbot = await fetchGeminiReply(budy);
@@ -586,29 +605,58 @@ export default async (Apex, m, commands, chatUpdate) => {
       });
     }
 
-    // /muse1 e /muse2 automatico: chat onde o dono ligou (/muse1 on),
-    // responde quando chamam pelo nome, marcam o bot ou respondem a ele;
-    // no privado ligado, responde tudo. Nao responde comando nem a si.
-    if (!isCmd && !icmd && budy && !itsMe) {
+    // /muse1 e /muse2 automatico (dono ligou com /muse1 on no chat):
+    // responde como pessoa do grupo, SEM precisar de comando, mas so
+    // quando falam COM ela — nome/apelido ("opa muse"), marcacao,
+    // resposta a mensagem dela, ou continuacao da mesma pessoa logo
+    // depois dela responder (2min). Conversa dos outros: ignora.
+    // No privado ligado, responde tudo. Comando de outro bot (!, .)
+    // e comando nosso nao entram.
+    if (
+      !isCmd &&
+      !icmd &&
+      budy &&
+      !itsMe &&
+      !/^[!.#]/.test(budy.trim())
+    ) {
       try {
         const cfg = await panelConfig();
-        for (const slot of Object.values(cfg.slots)) {
+        for (const [slotId, slot] of Object.entries(cfg.slots)) {
           if (!slot.autoChats?.includes(m.from) || !slot.apiKey) continue;
-          const calledByName = new RegExp(
-            `\\b${slot.name.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}\\b`,
-            "i",
-          ).test(budy);
+          const followKey = `${slotId}:${m.from}:${sanitize(m.sender)}`;
           const quotedSender = m.quoted?.sender ? sanitize(m.quoted.sender) : "";
           const isReplyToBot =
             quotedSender === botIdClean || quotedSender === botLid;
           const mentioned = mentionByTag.some(
             (j) => sanitize(j) === botIdClean || sanitize(j) === botLid,
           );
-          if (m.isGroup && !calledByName && !isReplyToBot && !mentioned) continue;
-          await Apex.sendPresenceUpdate("composing", m.from).catch(() => {});
-          const answer = await askSlot(slot, budy, cfg.persona);
-          if (answer) await m.reply(answer);
-          Apex.sendPresenceUpdate("paused", m.from).catch(() => {});
+          const called =
+            !m.isGroup ||
+            isCalledByName(slot, budy) ||
+            isReplyToBot ||
+            mentioned ||
+            (autoFollowUp.get(followKey) || 0) > Date.now();
+          if (!called) continue;
+          const flightKey = `${slotId}:${m.from}`;
+          if (autoInFlight.has(flightKey)) break;
+          autoInFlight.add(flightKey);
+          try {
+            await Apex.sendPresenceUpdate("composing", m.from).catch(() => {});
+            const histKey = `${slotId}:${m.from}`;
+            const answer = await askSlot(slot, budy, cfg.persona, {
+              history: slotHistory(histKey),
+              senderName: m.pushName || "",
+            });
+            if (answer) {
+              rememberSlotTurn(histKey, "user", `[${m.pushName || "alguem"}]: ${budy}`);
+              rememberSlotTurn(histKey, "assistant", answer);
+              autoFollowUp.set(followKey, Date.now() + 120_000);
+              await m.reply(answer);
+            }
+          } finally {
+            autoInFlight.delete(flightKey);
+            Apex.sendPresenceUpdate("paused", m.from).catch(() => {});
+          }
           break;
         }
       } catch (e) {
@@ -617,7 +665,13 @@ export default async (Apex, m, commands, chatUpdate) => {
     }
 
     if (!m.isGroup && !isCmd && !icmd) {
-      if (isPmChatbotOn == true) {
+      const pmAutoOn =
+        budy &&
+        !itsMe &&
+        Object.values((await panelConfig().catch(() => ({ slots: {} }))).slots || {}).some(
+          (slot) => slot.autoChats?.includes(m.from) && slot.apiKey,
+        );
+      if (isPmChatbotOn == true && !pmAutoOn) {
         try {
           await Apex.sendPresenceUpdate('composing', m.from);
           const txtChatbot = await fetchGeminiReply(budy);

@@ -8,6 +8,10 @@ import {
   updatePanelConfig,
   askSlot,
   publicSlot,
+  normalizeSlot,
+  slotHistory,
+  rememberSlotTurn,
+  GEMINI_DEFAULT_MODEL,
 } from "../System/PanelBridge.js";
 
 export default {
@@ -29,8 +33,8 @@ export default {
         return m.reply(
           [
             `🧠 *${slot.name}* (${prefix}${inputCMD})`,
-            `Provedor: ${pub.provider} · Modelo: ${pub.model || "padrao"} · Chave: ${pub.hasKey ? pub.keyMask : "❌ sem chave"}`,
-            `Automatico neste chat: ${slot.autoChats.includes(m.from) ? "✅ ligado" : "desligado"}`,
+            `Provedor: ${pub.provider} · Modelo: ${pub.model || GEMINI_DEFAULT_MODEL} · Chave: ${pub.hasKey ? pub.keyMask : "❌ sem chave"}`,
+            `Automatico neste chat: ${slot.autoChats.includes(m.from) ? "✅ ligado — chama pelo nome (ex.: opa muse), marca ou responde ela" : "desligado"}`,
             "",
             `Perguntar: *${prefix}${inputCMD} sua pergunta*`,
             `Automatico: *${prefix}${inputCMD} on|off* (dono)`,
@@ -48,15 +52,33 @@ export default {
           if (/^on$/i.test(sub) && !s.autoChats.includes(m.from)) s.autoChats.push(m.from);
           if (/^off$/i.test(sub)) s.autoChats = s.autoChats.filter((j) => j !== m.from);
           if (/^nome$/i.test(sub) && arg) s.name = arg.slice(0, 40);
-          if (/^provedor$/i.test(sub) && arg) s.provider = arg.toLowerCase();
-          if (/^modelo$/i.test(sub) && arg) s.model = arg;
+          if (/^provedor$/i.test(sub) && arg) {
+            s.provider = arg.toLowerCase();
+            Object.assign(s, normalizeSlot(s, inputCMD === "muse1" ? 1 : 2));
+          }
+          if (/^modelo$/i.test(sub) && arg) {
+            s.model = arg;
+            Object.assign(s, normalizeSlot(s, inputCMD === "muse1" ? 1 : 2));
+          }
           if (/^baseurl$/i.test(sub) && arg) s.baseUrl = arg;
         });
+        if (/^on$/i.test(sub))
+          return m.reply(
+            `✅ ${slot.name} automatica neste chat! Chama pelo nome (ex.: *opa muse*), marca o bot ou responde uma mensagem dela — sem precisar de comando. Conversa dos outros ela ignora. Desligar: *${prefix}${inputCMD} off*`,
+          );
         return m.reply(`✅ ${slot.name}: ${sub} ${arg || ""}`.trim());
       }
       try {
         await Apex.sendPresenceUpdate("composing", m.from).catch(() => {});
-        const answer = await askSlot(slot, raw, cfg.persona);
+        const histKey = `${inputCMD}:${m.from}`;
+        const answer = await askSlot(slot, raw, cfg.persona, {
+          history: slotHistory(histKey),
+          senderName: m.pushName || "",
+        });
+        if (answer) {
+          rememberSlotTurn(histKey, "user", `[${m.pushName || "alguem"}]: ${raw}`);
+          rememberSlotTurn(histKey, "assistant", answer);
+        }
         await m.reply(answer || "🤔 A IA respondeu vazio, tenta de novo.");
       } catch (e) {
         await m.reply(`❌ ${slot.name}: ${e.message}`);
