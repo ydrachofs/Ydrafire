@@ -36,9 +36,26 @@ import {
 
 // IA automatica (/muse1 on): janela de continuacao por chat+slot+pessoa
 // (respondeu pra pessoa, ela segue falando = conversa com a IA por 2min)
-// + trava anti-resposta-dupla enquanto uma resposta esta gerando.
+// + fila por chat: se outra pessoa chamar enquanto uma resposta gera,
+// ela entra na fila e e respondida em seguida (antes era descartada,
+// parecia que o bot so via as mensagens de quem chamou primeiro).
 const autoFollowUp = new Map(); // key -> expira em (ms)
-const autoInFlight = new Set();
+const autoQueues = new Map(); // chat -> { chain, pending }
+function enqueueAuto(chat, task) {
+  let q = autoQueues.get(chat);
+  if (!q) {
+    q = { chain: Promise.resolve(), pending: 0 };
+    autoQueues.set(chat, q);
+  }
+  if (q.pending >= 8) return Promise.resolve(false); // anti-flood
+  q.pending += 1;
+  const run = q.chain.then(task, task).finally(() => {
+    q.pending -= 1;
+    if (q.pending <= 0) autoQueues.delete(chat);
+  });
+  q.chain = run.catch(() => {});
+  return run;
+}
 
 // Anti-flood de comandos: vale sempre (desliga com CMD_LIMIT=off no .env).
 // Dono/mod nunca sao limitados.
@@ -205,7 +222,23 @@ export default async (Apex, m, commands, chatUpdate) => {
     // mesmo sem ser admin do grupo. isBotAdmin continua separado.
     const isAdmin = isGroupAdmin || isCreator;
     const messSender = m.sender;
-    const itsMe = m.sender.includes(botIdClean.split("@")[0]);
+    // Todas as formas do proprio bot (numero, LID e as que o metadata do
+    // grupo usa): marcacao/resposta pode vir em qualquer uma delas.
+    const botIds = new Set([botIdClean, botLid].filter(Boolean));
+    if (m.isGroup) {
+      for (const p of participants) {
+        const ids = participantIds(p);
+        if (ids.includes(botIdClean) || ids.includes(botLid))
+          ids.forEach((id) => botIds.add(id));
+      }
+    }
+    // Comparacao EXATA: o includes() antigo marcava como "sou eu" qualquer
+    // remetente cujo LID contivesse os digitos do numero do bot, e a
+    // mensagem da pessoa era ignorada como se fosse do proprio bot.
+    const itsMe =
+      !!m.key?.fromMe ||
+      botIds.has(sanitize(m.sender)) ||
+      botIds.has(sanitize(resolvedSender));
     const groupAdmin = groupAdmins;
 
     const isCmd = body.startsWith(prefix);
@@ -240,11 +273,12 @@ export default async (Apex, m, commands, chatUpdate) => {
       .toLowerCase();
     const icmd = findCommand(commands, cmdName);
     const cmd = icmd || "";
+    // Marcacoes vem no contextInfo de qualquer tipo (texto, foto com
+    // legenda, temporaria desembrulhada): usa o que o serialize extraiu.
     const mentionByTag =
-      type == "extendedTextMessage" &&
-      m.message.extendedTextMessage.contextInfo != null
-        ? m.message.extendedTextMessage.contextInfo.mentionedJid || []
-        : [];
+      m.mentions?.length
+        ? m.mentions
+        : m.msg?.contextInfo?.mentionedJid || [];
 
     const timeNow = new Date().toLocaleTimeString();
     const dateNow = new Date().toLocaleDateString();
@@ -568,12 +602,9 @@ export default async (Apex, m, commands, chatUpdate) => {
 
     if (m.isGroup && !isCmd && !icmd) {
       let txtSender = m.quoted ? m.quoted.sender : mentionByTag[0];
-      const senderClean = sanitize(txtSender);
-      const isBotMentioned = txtSender && (
-        senderClean === botIdClean ||
-        senderClean === botLid ||
-        txtSender === botNumber
-      );
+      const isBotMentioned =
+        (txtSender && botIds.has(sanitize(txtSender))) ||
+        mentionByTag.some((j) => botIds.has(sanitize(j)));
       const autoSlotOn =
         budy &&
         !itsMe &&
@@ -606,12 +637,13 @@ export default async (Apex, m, commands, chatUpdate) => {
     }
 
     // /muse1 e /muse2 automatico (dono ligou com /muse1 on no chat):
-    // responde como pessoa do grupo, SEM precisar de comando, mas so
-    // quando falam COM ela — nome/apelido ("opa muse"), marcacao,
-    // resposta a mensagem dela, ou continuacao da mesma pessoa logo
-    // depois dela responder (2min). Conversa dos outros: ignora.
+    // responde QUALQUER pessoa do grupo como pessoa, SEM comando, quando
+    // falam COM ela — nome/apelido ("opa muse"), marcacao, resposta a
+    // mensagem dela, ou continuacao da mesma pessoa logo depois dela
+    // responder (2min). Conversa dos outros sem chamar: ignora.
     // No privado ligado, responde tudo. Comando de outro bot (!, .)
-    // e comando nosso nao entram.
+    // e comando nosso nao entram. Chamadas simultaneas entram em fila
+    // por chat (ninguem e descartado enquanto outra resposta gera).
     if (
       !isCmd &&
       !icmd &&
@@ -622,41 +654,44 @@ export default async (Apex, m, commands, chatUpdate) => {
       try {
         const cfg = await panelConfig();
         for (const [slotId, slot] of Object.entries(cfg.slots)) {
-          if (!slot.autoChats?.includes(m.from) || !slot.apiKey) continue;
+          if (!slot.autoChats?.includes(m.from)) continue;
+          if (!slot.apiKey) {
+            console.log(`[ A.P.E.X ] IA automatica ${slotId}: chat ligado mas sem chave, ignorando ${m.pushName || m.sender}`);
+            continue;
+          }
           const followKey = `${slotId}:${m.from}:${sanitize(m.sender)}`;
           const quotedSender = m.quoted?.sender ? sanitize(m.quoted.sender) : "";
-          const isReplyToBot =
-            quotedSender === botIdClean || quotedSender === botLid;
-          const mentioned = mentionByTag.some(
-            (j) => sanitize(j) === botIdClean || sanitize(j) === botLid,
-          );
-          const called =
-            !m.isGroup ||
-            isCalledByName(slot, budy) ||
-            isReplyToBot ||
-            mentioned ||
-            (autoFollowUp.get(followKey) || 0) > Date.now();
+          const isReplyToBot = !!quotedSender && botIds.has(quotedSender);
+          const mentioned = mentionByTag.some((j) => botIds.has(sanitize(j)));
+          const byName = isCalledByName(slot, budy);
+          const followUp = (autoFollowUp.get(followKey) || 0) > Date.now();
+          const called = !m.isGroup || byName || isReplyToBot || mentioned || followUp;
           if (!called) continue;
-          const flightKey = `${slotId}:${m.from}`;
-          if (autoInFlight.has(flightKey)) break;
-          autoInFlight.add(flightKey);
-          try {
-            await Apex.sendPresenceUpdate("composing", m.from).catch(() => {});
-            const histKey = `${slotId}:${m.from}`;
-            const answer = await askSlot(slot, budy, cfg.persona, {
-              history: slotHistory(histKey),
-              senderName: m.pushName || "",
-            });
-            if (answer) {
-              rememberSlotTurn(histKey, "user", `[${m.pushName || "alguem"}]: ${budy}`);
-              rememberSlotTurn(histKey, "assistant", answer);
-              autoFollowUp.set(followKey, Date.now() + 120_000);
-              await m.reply(answer);
+          const reason = byName ? "nome" : mentioned ? "marcacao" : isReplyToBot ? "resposta" : followUp ? "continuacao" : "privado";
+          console.log(
+            `[ A.P.E.X ] IA automatica ${slotId}: ${m.pushName || m.sender} chamou (${reason})${isCreator ? " [dono]" : ""} em ${m.isGroup ? groupName || m.from : "privado"}`,
+          );
+          await enqueueAuto(m.from, async () => {
+            try {
+              await Apex.sendPresenceUpdate("composing", m.from).catch(() => {});
+              const histKey = `${slotId}:${m.from}`;
+              const answer = await askSlot(slot, budy, cfg.persona, {
+                history: slotHistory(histKey),
+                senderName: m.pushName || "",
+                isOwner: isCreator,
+              });
+              if (answer) {
+                rememberSlotTurn(histKey, "user", `[${m.pushName || "alguem"}]: ${budy}`);
+                rememberSlotTurn(histKey, "assistant", answer);
+                autoFollowUp.set(followKey, Date.now() + 120_000);
+                await m.reply(answer);
+              }
+            } catch (e) {
+              console.error("[ A.P.E.X ] IA automatica:", e.message);
+            } finally {
+              Apex.sendPresenceUpdate("paused", m.from).catch(() => {});
             }
-          } finally {
-            autoInFlight.delete(flightKey);
-            Apex.sendPresenceUpdate("paused", m.from).catch(() => {});
-          }
+          });
           break;
         }
       } catch (e) {

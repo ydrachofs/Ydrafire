@@ -100,8 +100,11 @@ export const serialize = (Apex, m, options = {}) => {
     );
   }
   if (m.message) {
-    m.type = getContentType(m.message);
+    // Mensagem temporaria/view-once vem embrulhada (ephemeralMessage etc.):
+    // desembrulha ANTES de ler type/msg/texto, senao m.text sai vazio e o
+    // bot "nao ve" a mensagem da pessoa (so via quem mandava sem embrulho).
     m.message = extractMessageContent(m.message);
+    m.type = getContentType(m.message);
     m.msg = m.message[m.type];
     m.mentions = m.msg?.contextInfo ? m.msg?.contextInfo.mentionedJid : [];
     m.quoted = m.msg?.contextInfo ? m.msg?.contextInfo.quotedMessage : null;

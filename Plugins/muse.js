@@ -74,6 +74,7 @@ export default {
         const answer = await askSlot(slot, raw, cfg.persona, {
           history: slotHistory(histKey),
           senderName: m.pushName || "",
+          isOwner: isCreator,
         });
         if (answer) {
           rememberSlotTurn(histKey, "user", `[${m.pushName || "alguem"}]: ${raw}`);

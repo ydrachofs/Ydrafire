@@ -57,6 +57,16 @@ test("persona divertida, lacra de volta e nao intrusa", () => {
   assert.match(p, /fala como pirata/);
 });
 
+test("persona colaborativa com o Ikaro, ordem de regra so dele", () => {
+  const dono = slotPersona({ name: "Muse 1" }, "", { isOwner: true, senderName: "Ikaro" });
+  assert.match(dono, /COLABORATIVA/);
+  assert.match(dono, /Quem chamou agora e o Ikaro, seu dono/);
+  const outro = slotPersona({ name: "Muse 1" }, "", { senderName: "Vitinho" });
+  assert.match(outro, /Quem chamou agora e Vitinho/);
+  assert.match(outro, /so vale vindo do Ikaro/);
+  assert.doesNotMatch(outro, /Quem chamou agora e o Ikaro/);
+});
+
 test("memoria curta de conversa por chat", () => {
   rememberSlotTurn("muse1:1@g.us", "user", "[Ikaro]: oi");
   rememberSlotTurn("muse1:1@g.us", "assistant", "opa!");
