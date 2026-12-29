@@ -14,7 +14,7 @@ import {
   GEMINI_DEFAULT_MODEL,
 } from "../System/PanelBridge.js";
 import { personaById, resolvePersonaChoice, formatPersonaList } from "../System/Personas.js";
-import { currentEmotions, resetEmotions, formatEmotions } from "../System/Emotions.js";
+import { currentEmotions, resetEmotions, formatEmotions, formatEmotionsSummary } from "../System/Emotions.js";
 
 export default {
   name: "muse",
@@ -49,7 +49,7 @@ export default {
         // Emocoes atuais so pro dono/mod ver (a persona nao cita isso).
         if (isCreator || modcheck) {
           const emo = await currentEmotions(inputCMD, m.from, persona).catch(() => null);
-          if (emo) lines.push("", "🎭 *Emoções neste chat:*", formatEmotions(emo));
+          if (emo) lines.push("", "🎭 *Emoções neste chat (resumo):*", formatEmotionsSummary(emo, persona, inputCMD, prefix));
         }
         return m.reply(lines.join("\n"));
       }
