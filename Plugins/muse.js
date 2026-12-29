@@ -13,12 +13,14 @@ import {
   rememberSlotTurn,
   GEMINI_DEFAULT_MODEL,
 } from "../System/PanelBridge.js";
+import { personaById, resolvePersonaChoice, formatPersonaList } from "../System/Personas.js";
+import { currentEmotions, resetEmotions, formatEmotions } from "../System/Emotions.js";
 
 export default {
   name: "muse",
   alias: ["muse", "musevideo", "musefoto", "museimagem", "muse1", "muse2"],
   uniquecommands: ["muse", "musevideo", "musefoto", "muse1", "muse2"],
-  description: "Pede foto/video pra Muse; /muse1 e /muse2 = IA com chave propria",
+  description: "Pede foto/video pra Muse; /muse1 e /muse2 = IA com chave propria e personas (/muse1 per)",
   start: async (Apex, m, { inputCMD, text, doReact, prefix, isCreator, modcheck }) => {
     // /muse1 e /muse2: IA adicionada pelo Ikaro (chave no painel/.env).
     // Qualquer um pergunta; so dono/mod configura e liga o automatico.
@@ -30,18 +32,54 @@ export default {
       const arg = rest.join(" ").trim();
       if (!raw || /^(status|ajuda|help)$/i.test(sub)) {
         const pub = publicSlot(slot);
+        const persona = personaById(slot.personaId);
+        const lines = [
+          `🧠 *${slot.name}* (${prefix}${inputCMD})`,
+          `Provedor: ${pub.provider} · Modelo: ${pub.model || GEMINI_DEFAULT_MODEL} · Chave: ${pub.hasKey ? pub.keyMask : "❌ sem chave"}`,
+          `Automatico neste chat: ${slot.autoChats.includes(m.from) ? "✅ ligado — chama pelo nome (ex.: opa muse), marca ou responde ela" : "desligado"}`,
+          `Persona: ${persona ? `${persona.emoji} *${persona.name}*` : "padrão"} — lista/trocar: *${prefix}${inputCMD} per*`,
+          "",
+          `Perguntar: *${prefix}${inputCMD} sua pergunta*`,
+          `Automatico: *${prefix}${inputCMD} on|off* (dono)`,
+          `Personas: *${prefix}${inputCMD} per* lista · *${prefix}${inputCMD} per 1|2|3* escolhe · *per off* padrão · *per reset* zera emoções (dono)`,
+          `Nome: *${prefix}${inputCMD} nome NovoNome* (dono)`,
+          `Provedor/modelo: *${prefix}${inputCMD} provedor openai|gemini|anthropic* · *${prefix}${inputCMD} modelo nome* (dono)`,
+          `_Chave de API: coloca no painel Base44 ou AI${inputCMD === "muse1" ? 1 : 2}_API_KEY no .env — nunca manda a chave no grupo._`,
+        ];
+        // Emocoes atuais so pro dono/mod ver (a persona nao cita isso).
+        if (isCreator || modcheck) {
+          const emo = await currentEmotions(inputCMD, m.from, persona).catch(() => null);
+          if (emo) lines.push("", "🎭 *Emoções neste chat:*", formatEmotions(emo));
+        }
+        return m.reply(lines.join("\n"));
+      }
+      // /muse1 per: lista de personas; escolher/resetar so dono/mod.
+      if (/^(per|persona|personas)$/i.test(sub)) {
+        const persona = personaById(slot.personaId);
+        if (!arg) {
+          const lines = [formatPersonaList(slot.personaId, prefix, inputCMD)];
+          if (isCreator || modcheck) {
+            const emo = await currentEmotions(inputCMD, m.from, persona).catch(() => null);
+            if (emo) lines.push("", "🎭 *Emoções neste chat:*", formatEmotions(emo));
+          }
+          return m.reply(lines.join("\n"));
+        }
+        if (!isCreator && !modcheck)
+          return m.reply("🔒 Só o dono escolhe a persona.");
+        if (/^(reset|zerar)$/i.test(arg)) {
+          const emo = await resetEmotions(inputCMD, m.from, persona);
+          return m.reply(`✅ Emoções de *${slot.name}* zeradas neste chat.\n\n${formatEmotions(emo)}`);
+        }
+        const choice = resolvePersonaChoice(arg);
+        if (!choice)
+          return m.reply(`❔ Não achei essa persona. Vê a lista: *${prefix}${inputCMD} per*`);
+        await updatePanelConfig((c) => {
+          c.slots[inputCMD].personaId = choice.persona ? choice.persona.id : "";
+        });
         return m.reply(
-          [
-            `🧠 *${slot.name}* (${prefix}${inputCMD})`,
-            `Provedor: ${pub.provider} · Modelo: ${pub.model || GEMINI_DEFAULT_MODEL} · Chave: ${pub.hasKey ? pub.keyMask : "❌ sem chave"}`,
-            `Automatico neste chat: ${slot.autoChats.includes(m.from) ? "✅ ligado — chama pelo nome (ex.: opa muse), marca ou responde ela" : "desligado"}`,
-            "",
-            `Perguntar: *${prefix}${inputCMD} sua pergunta*`,
-            `Automatico: *${prefix}${inputCMD} on|off* (dono)`,
-            `Nome: *${prefix}${inputCMD} nome NovoNome* (dono)`,
-            `Provedor/modelo: *${prefix}${inputCMD} provedor openai|gemini|anthropic* · *${prefix}${inputCMD} modelo nome* (dono)`,
-            `_Chave de API: coloca no painel Base44 ou AI${inputCMD === "muse1" ? 1 : 2}_API_KEY no .env — nunca manda a chave no grupo._`,
-          ].join("\n"),
+          choice.persona
+            ? `✅ ${slot.name} agora é ${choice.persona.emoji} *${choice.persona.name}*!\n${choice.persona.desc}\n_Chama ela normal (opa muse) que o jeito já muda._`
+            : `✅ ${slot.name} voltou pra persona padrão.`,
         );
       }
       if (/^(on|off|nome|provedor|modelo|baseurl)$/i.test(sub)) {
@@ -74,7 +112,10 @@ export default {
         const answer = await askSlot(slot, raw, cfg.persona, {
           history: slotHistory(histKey),
           senderName: m.pushName || "",
+          senderId: m.sender || "",
           isOwner: isCreator,
+          slotId: inputCMD,
+          chatJid: m.from,
         });
         if (answer) {
           rememberSlotTurn(histKey, "user", `[${m.pushName || "alguem"}]: ${raw}`);

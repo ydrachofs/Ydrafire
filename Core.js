@@ -678,7 +678,10 @@ export default async (Apex, m, commands, chatUpdate) => {
               const answer = await askSlot(slot, budy, cfg.persona, {
                 history: slotHistory(histKey),
                 senderName: m.pushName || "",
+                senderId: m.sender || "",
                 isOwner: isCreator,
+                slotId,
+                chatJid: m.from,
               });
               if (answer) {
                 rememberSlotTurn(histKey, "user", `[${m.pushName || "alguem"}]: ${budy}`);
