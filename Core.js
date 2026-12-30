@@ -24,7 +24,7 @@ import {
 } from "./System/RateLimit.js";
 import { classifyBotMessage } from "./System/Antibot.js";
 import { scanMessageForLinks } from "./System/Antilink.js";
-import { listStickers, extractStickerMarker, stickerBuffer, stickerCooldownOk } from "./System/Stickers.js";
+import { listStickers, extractStickerMarker, stickerBuffer, stickerCooldownOk, describeSticker, addSticker } from "./System/Stickers.js";
 import { transcribeAudio, speakPersona, extractAudioMarker } from "./System/Voice.js";
 import { personaById } from "./System/Personas.js";
 import { parseInteractiveReply, INTERACTIVE_RESPONSE_TYPES } from "./System/InteractiveMenu.js";
@@ -646,10 +646,11 @@ export default async (Apex, m, commands, chatUpdate) => {
     // e comando nosso nao entram. Chamadas simultaneas entram em fila
     // por chat (ninguem e descartado enquanto outra resposta gera).
     const isVoiceNote = type === "audioMessage";
+    const isStickerMsg = type === "stickerMessage";
     if (
       !isCmd &&
       !icmd &&
-      (budy || isVoiceNote) &&
+      (budy || isVoiceNote || isStickerMsg) &&
       !itsMe &&
       !/^[!.#]/.test(budy.trim())
     ) {
@@ -669,7 +670,7 @@ export default async (Apex, m, commands, chatUpdate) => {
           const followUp = (autoFollowUp.get(followKey) || 0) > Date.now();
           // Audio: ela ouve quando e privado, resposta a ela ou
           // continuacao da conversa (nao transcreve audio alheio do grupo).
-          const called = isVoiceNote
+          const called = isVoiceNote || isStickerMsg
             ? !m.isGroup || isReplyToBot || followUp
             : !m.isGroup || byName || isReplyToBot || mentioned || followUp;
           if (!called) continue;
@@ -687,6 +688,19 @@ export default async (Apex, m, commands, chatUpdate) => {
                 heard = buf ? await transcribeAudio(slot, buf, m.msg?.mimetype || "audio/ogg") : "";
                 if (!heard) return;
                 console.log(`[ A.P.E.X ] IA automatica ${slotId}: ouviu audio de ${m.pushName || m.sender}: ${heard.slice(0, 80)}`);
+              }
+              if (isStickerMsg) {
+                // Ela VE a figurinha que mandaram, interpreta e guarda na
+                // biblioteca dela sozinha (sem precisar de fig add).
+                const buf = await m.download().catch(() => null);
+                const seen = buf ? await describeSticker(slot, buf).catch(() => null) : null;
+                if (buf && seen?.desc) {
+                  await addSticker(buf, { desc: seen.desc, tags: seen.tags, addedBy: m.sender }).catch(() => {});
+                }
+                heard = seen?.desc
+                  ? `[mandei uma figurinha: ${seen.desc}]`
+                  : "[mandei uma figurinha]";
+                console.log(`[ A.P.E.X ] IA automatica ${slotId}: viu figurinha de ${m.pushName || m.sender}: ${heard.slice(0, 80)}`);
               }
               const answer = await askSlot(slot, heard, cfg.persona, {
                 history: slotHistory(histKey),
