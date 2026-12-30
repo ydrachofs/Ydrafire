@@ -43,6 +43,25 @@ function getBotPic() {
   return botPicCache;
 }
 
+// Voz da Yuna no menu: audio de boas-vindas (Assets/yuna.mp3, decodificado
+// do .b64 pelo start.sh). Cooldown por chat pra nao repetir toda hora.
+let yunaVoiceCache;
+const yunaVoiceAt = new Map();
+async function sendYunaVoice(Apex, jid) {
+  if (Date.now() - (yunaVoiceAt.get(jid) || 0) < 5 * 60_000) return;
+  try {
+    if (yunaVoiceCache === undefined) {
+      try { yunaVoiceCache = fs.readFileSync("./Assets/yuna.mp3"); }
+      catch { yunaVoiceCache = Buffer.from(fs.readFileSync("./Assets/yuna.mp3.b64", "utf8"), "base64"); }
+    }
+    if (!yunaVoiceCache?.length) return;
+    yunaVoiceAt.set(jid, Date.now());
+    await Apex.sendMessage(jid, { audio: yunaVoiceCache, mimetype: "audio/mpeg", ptt: true });
+  } catch (e) {
+    console.error("[ A.P.E.X ] Voz da Yuna falhou:", e.message);
+  }
+}
+
 let mergedCommands = [
   "help",
   "h",
@@ -499,12 +518,14 @@ export default {
             console.log(
               `[ A.P.E.X ] /${inputCMD} interativo concluido em ${Date.now() - menuT0}ms`,
             );
+            await sendYunaVoice(Apex, m.from);
             break;
           } catch (e) {
             console.error("[ A.P.E.X ] Menu interativo falhou, fallback texto/video:", e.message);
           }
         }
         await sendTextMenu();
+        await sendYunaVoice(Apex, m.from);
         console.log(
           `[ A.P.E.X ] /${inputCMD} concluido em ${Date.now() - menuT0}ms`,
         );
