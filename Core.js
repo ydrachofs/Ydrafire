@@ -25,6 +25,8 @@ import {
 import { classifyBotMessage } from "./System/Antibot.js";
 import { scanMessageForLinks } from "./System/Antilink.js";
 import { listStickers, extractStickerMarker, stickerBuffer, stickerCooldownOk } from "./System/Stickers.js";
+import { transcribeAudio, speakPersona, extractAudioMarker } from "./System/Voice.js";
+import { personaById } from "./System/Personas.js";
 import { parseInteractiveReply, INTERACTIVE_RESPONSE_TYPES } from "./System/InteractiveMenu.js";
 import { scheduleReply } from "./System/ReplyDelay.js";
 import {
@@ -643,10 +645,11 @@ export default async (Apex, m, commands, chatUpdate) => {
     // No privado ligado, responde tudo. Comando de outro bot (!, .)
     // e comando nosso nao entram. Chamadas simultaneas entram em fila
     // por chat (ninguem e descartado enquanto outra resposta gera).
+    const isVoiceNote = type === "audioMessage";
     if (
       !isCmd &&
       !icmd &&
-      budy &&
+      (budy || isVoiceNote) &&
       !itsMe &&
       !/^[!.#]/.test(budy.trim())
     ) {
@@ -664,7 +667,11 @@ export default async (Apex, m, commands, chatUpdate) => {
           const mentioned = mentionByTag.some((j) => botIds.has(sanitize(j)));
           const byName = isCalledByName(slot, budy);
           const followUp = (autoFollowUp.get(followKey) || 0) > Date.now();
-          const called = !m.isGroup || byName || isReplyToBot || mentioned || followUp;
+          // Audio: ela ouve quando e privado, resposta a ela ou
+          // continuacao da conversa (nao transcreve audio alheio do grupo).
+          const called = isVoiceNote
+            ? !m.isGroup || isReplyToBot || followUp
+            : !m.isGroup || byName || isReplyToBot || mentioned || followUp;
           if (!called) continue;
           const reason = byName ? "nome" : mentioned ? "marcacao" : isReplyToBot ? "resposta" : followUp ? "continuacao" : "privado";
           console.log(
@@ -672,9 +679,16 @@ export default async (Apex, m, commands, chatUpdate) => {
           );
           await enqueueAuto(m.from, async () => {
             try {
-              await Apex.sendPresenceUpdate("composing", m.from).catch(() => {});
+              await Apex.sendPresenceUpdate(isVoiceNote ? "recording" : "composing", m.from).catch(() => {});
               const histKey = `${slotId}:${m.from}`;
-              const answer = await askSlot(slot, budy, cfg.persona, {
+              let heard = budy;
+              if (isVoiceNote) {
+                const buf = await m.download().catch(() => null);
+                heard = buf ? await transcribeAudio(slot, buf, m.msg?.mimetype || "audio/ogg") : "";
+                if (!heard) return;
+                console.log(`[ A.P.E.X ] IA automatica ${slotId}: ouviu audio de ${m.pushName || m.sender}: ${heard.slice(0, 80)}`);
+              }
+              const answer = await askSlot(slot, heard, cfg.persona, {
                 history: slotHistory(histKey),
                 senderName: m.pushName || "",
                 senderId: m.sender || "",
@@ -683,11 +697,22 @@ export default async (Apex, m, commands, chatUpdate) => {
                 chatJid: m.from,
               });
               if (answer) {
-                const { text: cleanAnswer, sticker } = extractStickerMarker(answer, await listStickers().catch(() => []));
-                rememberSlotTurn(histKey, "user", `[${m.pushName || "alguem"}]: ${budy}`);
+                const { text: noFig, sticker } = extractStickerMarker(answer, await listStickers().catch(() => []));
+                const { text: cleanAnswer, wantsAudio } = extractAudioMarker(noFig);
+                rememberSlotTurn(histKey, "user", `[${m.pushName || "alguem"}]: ${heard}`);
                 rememberSlotTurn(histKey, "assistant", cleanAnswer || answer);
                 autoFollowUp.set(followKey, Date.now() + 120_000);
-                if (cleanAnswer) await m.reply(cleanAnswer);
+                // Responde em audio se mandaram audio pra ela ou se ela
+                // pediu com [audio]; voz propria da persona.
+                let sentVoice = false;
+                if ((isVoiceNote || wantsAudio) && cleanAnswer) {
+                  const voice = await speakPersona(slot, personaById(slot.personaId), cleanAnswer).catch(() => null);
+                  if (voice?.buffer) {
+                    await Apex.sendMessage(m.from, { audio: voice.buffer, mimetype: voice.mimetype, ptt: true }, { quoted: m }).catch(() => {});
+                    sentVoice = true;
+                  }
+                }
+                if (cleanAnswer && !sentVoice) await m.reply(cleanAnswer);
                 if (sticker && stickerCooldownOk(m.from)) {
                   const buf = await stickerBuffer(sticker).catch(() => null);
                   if (buf) await Apex.sendMessage(m.from, { sticker: buf }).catch(() => {});
