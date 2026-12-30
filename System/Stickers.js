@@ -1,0 +1,199 @@
+// Biblioteca de figurinhas da persona (/muse1 fig): o dono adiciona
+// respondendo uma figurinha; a IA do slot "ve" a imagem (visao do
+// provedor) e cataloga com descricao + tags de situacao. Na conversa,
+// o catalogo entra no prompt e a persona pode terminar a resposta com
+// [fig:tag] — o bot tira o marcador e manda a figurinha no contexto.
+import fs from "fs/promises";
+import path from "path";
+import crypto from "crypto";
+
+const DATA_DIR = path.join(process.cwd(), "data");
+const FIG_DIR = path.join(DATA_DIR, "stickers");
+const INDEX = path.join(DATA_DIR, "stickers.json");
+const MAX_FIGS = 200;
+const MAX_BYTES = 2 * 1024 * 1024;
+
+async function readIndex() {
+  try {
+    const raw = JSON.parse(await fs.readFile(INDEX, "utf8"));
+    return Array.isArray(raw?.stickers) ? { stickers: raw.stickers } : { stickers: [] };
+  } catch {
+    return { stickers: [] };
+  }
+}
+async function writeIndex(idx) {
+  await fs.mkdir(DATA_DIR, { recursive: true });
+  const tmp = `${INDEX}.tmp-${crypto.randomBytes(4).toString("hex")}`;
+  await fs.writeFile(tmp, JSON.stringify(idx, null, 2), { mode: 0o600 });
+  await fs.rename(tmp, INDEX);
+}
+
+export const slugTag = (s) =>
+  String(s || "")
+    .toLowerCase()
+    .normalize("NFKD")
+    .replace(/[\u0300-\u036f]/g, "")
+    .replace(/[^a-z0-9]+/g, "-")
+    .replace(/^-+|-+$/g, "")
+    .slice(0, 30);
+
+export async function listStickers() {
+  return (await readIndex()).stickers;
+}
+
+export async function addSticker(buffer, { desc = "", tags = [], addedBy = "" } = {}) {
+  if (!buffer?.length) throw new Error("figurinha vazia");
+  if (buffer.length > MAX_BYTES) throw new Error("figurinha grande demais (max 2 MB)");
+  const idx = await readIndex();
+  if (idx.stickers.length >= MAX_FIGS) throw new Error(`biblioteca cheia (${MAX_FIGS})`);
+  const id = crypto.createHash("sha256").update(buffer).digest("hex").slice(0, 12);
+  const existing = idx.stickers.find((s) => s.id === id);
+  if (existing) return { sticker: existing, duplicate: true };
+  await fs.mkdir(FIG_DIR, { recursive: true });
+  const file = `${id}.webp`;
+  await fs.writeFile(path.join(FIG_DIR, file), buffer);
+  const cleanTags = [...new Set(tags.map(slugTag).filter(Boolean))].slice(0, 6);
+  const sticker = {
+    id,
+    file,
+    desc: String(desc || "").slice(0, 200),
+    tags: cleanTags.length ? cleanTags : [slugTag(desc) || `fig-${id.slice(0, 6)}`],
+    addedBy,
+    at: Date.now(),
+  };
+  idx.stickers.push(sticker);
+  await writeIndex(idx);
+  return { sticker, duplicate: false };
+}
+
+export async function removeSticker(idOrTag) {
+  const idx = await readIndex();
+  const q = slugTag(idOrTag);
+  const i = idx.stickers.findIndex((s) => s.id === idOrTag || s.tags.includes(q));
+  if (i < 0) return null;
+  const [gone] = idx.stickers.splice(i, 1);
+  await writeIndex(idx);
+  await fs.unlink(path.join(FIG_DIR, gone.file)).catch(() => {});
+  return gone;
+}
+
+export async function stickerBuffer(sticker) {
+  return fs.readFile(path.join(FIG_DIR, sticker.file));
+}
+
+export function findSticker(stickers, tag) {
+  const q = slugTag(tag);
+  if (!q) return null;
+  return (
+    stickers.find((s) => s.tags.includes(q)) ||
+    stickers.find((s) => s.tags.some((t) => t.includes(q) || q.includes(t))) ||
+    null
+  );
+}
+
+// Catalogo pro prompt: so tag + descricao curta (nunca o arquivo).
+export function stickerCatalogPrompt(stickers) {
+  if (!stickers?.length) return "";
+  const lines = stickers
+    .slice(0, 60)
+    .map((s) => `- [fig:${s.tags[0]}] ${s.desc || s.tags.join(", ")} (situacoes: ${s.tags.join(", ")})`);
+  return [
+    "",
+    "FIGURINHAS: voce tem figurinhas suas pra mandar no zap, que nem gente. Quando a situacao combinar MUITO com uma delas (reacao, zoeira, carinho, ciume...), termine sua resposta com o marcador dela, ex.: \"kkkkk para [fig:risada]\". No maximo 1 figurinha por resposta e nem toda resposta — so quando fizer sentido de verdade, umas 1 em cada 4. Nunca invente marcador fora da lista, nunca explique o marcador.",
+    ...lines,
+  ].join("\n");
+}
+
+// Tira [fig:tag] da resposta e devolve { text, sticker }.
+export function extractStickerMarker(answer, stickers) {
+  const text = String(answer || "");
+  const m = text.match(/\[fig:([a-z0-9-]+)\]/i);
+  if (!m) return { text: text.trim(), sticker: null };
+  const clean = text.replace(/\[fig:[a-z0-9-]+\]/gi, "").replace(/\s{2,}/g, " ").trim();
+  return { text: clean, sticker: findSticker(stickers, m[1]) };
+}
+
+// Cooldown por chat: nao vira spam de figurinha.
+const lastFigAt = new Map();
+export function stickerCooldownOk(chatJid, minMs = 45_000) {
+  const now = Date.now();
+  if (now - (lastFigAt.get(chatJid) || 0) < minMs) return false;
+  lastFigAt.set(chatJid, now);
+  return true;
+}
+
+// Visao: descreve a figurinha com a IA do slot (Gemini/OpenAI/Anthropic).
+// Retorna { desc, tags } ou null se nao der (sem chave/erro) — ai o dono
+// passa a tag na mao: /muse1 fig add risada
+export async function describeSticker(slot, buffer) {
+  if (!slot?.apiKey || !buffer?.length) return null;
+  const provider = String(slot.provider || "gemini").toLowerCase();
+  const b64 = buffer.toString("base64");
+  const ask =
+    "Descreva esta figurinha de WhatsApp em portugues, bem curto: o que aparece e qual emocao/situacao ela expressa. Responda SO um JSON: {\"desc\":\"...\",\"tags\":[\"risada\",\"zoeira\"]} com 2 a 5 tags curtas de situacao (ex.: risada, ciume, carinho, vergonha, raiva, triste, surpresa, deboche, amor, sono).";
+  try {
+    let raw = "";
+    if (provider === "gemini") {
+      const model = slot.model || "gemini-3.5-flash-lite";
+      const res = await fetch(
+        `https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent?key=${encodeURIComponent(slot.apiKey)}`,
+        {
+          method: "POST",
+          signal: AbortSignal.timeout(45_000),
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            contents: [{ parts: [{ text: ask }, { inlineData: { mimeType: "image/webp", data: b64 } }] }],
+            generationConfig: { temperature: 0.2, maxOutputTokens: 200 },
+          }),
+        },
+      );
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) return null;
+      raw = data?.candidates?.[0]?.content?.parts?.map((x) => x.text).join("") || "";
+    } else if (provider === "anthropic") {
+      const res = await fetch("https://api.anthropic.com/v1/messages", {
+        method: "POST",
+        signal: AbortSignal.timeout(45_000),
+        headers: { "Content-Type": "application/json", "x-api-key": slot.apiKey, "anthropic-version": "2023-06-01" },
+        body: JSON.stringify({
+          model: slot.model || "claude-3-5-haiku-latest",
+          max_tokens: 200,
+          messages: [{ role: "user", content: [
+            { type: "image", source: { type: "base64", media_type: "image/webp", data: b64 } },
+            { type: "text", text: ask },
+          ] }],
+        }),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) return null;
+      raw = data?.content?.map((c) => c.text || "").join("") || "";
+    } else {
+      const base = (slot.baseUrl || "https://api.openai.com/v1").replace(/\/$/, "");
+      const res = await fetch(`${base}/chat/completions`, {
+        method: "POST",
+        signal: AbortSignal.timeout(45_000),
+        headers: { "Content-Type": "application/json", Authorization: `Bearer ${slot.apiKey}` },
+        body: JSON.stringify({
+          model: slot.model || "gpt-4o-mini",
+          max_tokens: 200,
+          messages: [{ role: "user", content: [
+            { type: "text", text: ask },
+            { type: "image_url", image_url: { url: `data:image/webp;base64,${b64}` } },
+          ] }],
+        }),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) return null;
+      raw = data?.choices?.[0]?.message?.content || "";
+    }
+    const json = raw.match(/\{[\s\S]*\}/);
+    if (!json) return null;
+    const parsed = JSON.parse(json[0]);
+    const desc = String(parsed.desc || "").slice(0, 200);
+    const tags = (Array.isArray(parsed.tags) ? parsed.tags : []).map(slugTag).filter(Boolean).slice(0, 6);
+    if (!desc && !tags.length) return null;
+    return { desc, tags };
+  } catch {
+    return null;
+  }
+}

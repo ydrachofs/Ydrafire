@@ -15,12 +15,13 @@ import {
 } from "../System/PanelBridge.js";
 import { personaById, resolvePersonaChoice, formatPersonaList } from "../System/Personas.js";
 import { currentEmotions, resetEmotions, formatEmotions, formatEmotionsSummary } from "../System/Emotions.js";
+import { listStickers, addSticker, removeSticker, describeSticker, extractStickerMarker, stickerBuffer, stickerCooldownOk, slugTag } from "../System/Stickers.js";
 
 export default {
   name: "muse",
   alias: ["muse", "musevideo", "musefoto", "museimagem", "muse1", "muse2"],
   uniquecommands: ["muse", "musevideo", "musefoto", "muse1", "muse2"],
-  description: "Pede foto/video pra Muse; /muse1 e /muse2 = IA com chave propria e personas (/muse1 per)",
+  description: "Pede foto/video pra Muse; /muse1 e /muse2 = IA com chave propria, personas (/muse1 per) e figurinhas (/muse1 fig)",
   start: async (Apex, m, { inputCMD, text, doReact, prefix, isCreator, modcheck }) => {
     // /muse1 e /muse2: IA adicionada pelo Ikaro (chave no painel/.env).
     // Qualquer um pergunta; so dono/mod configura e liga o automatico.
@@ -42,6 +43,7 @@ export default {
           `Perguntar: *${prefix}${inputCMD} sua pergunta*`,
           `Automatico: *${prefix}${inputCMD} on|off* (dono)`,
           `Personas: *${prefix}${inputCMD} per* lista · *${prefix}${inputCMD} per 1|2|3* escolhe · *per off* padrão · *per reset* zera emoções (dono)`,
+          `Figurinhas dela: responde uma figurinha com *${prefix}${inputCMD} fig add* (ela vê e cataloga) · *fig* lista · *fig del tag* apaga (dono)`,
           `Nome: *${prefix}${inputCMD} nome NovoNome* (dono)`,
           `Provedor/modelo: *${prefix}${inputCMD} provedor openai|gemini|anthropic* · *${prefix}${inputCMD} modelo nome* (dono)`,
           `_Chave de API: coloca no painel Base44 ou AI${inputCMD === "muse1" ? 1 : 2}_API_KEY no .env — nunca manda a chave no grupo._`,
@@ -82,6 +84,43 @@ export default {
             : `✅ ${slot.name} voltou pra persona padrão.`,
         );
       }
+      // /muse1 fig: biblioteca de figurinhas da persona. Dono responde
+      // uma figurinha com "fig add [tag]": a IA ve a imagem, descreve e
+      // cataloga por situacao; na conversa ela manda no contexto.
+      if (/^(fig|figurinha|figurinhas|sticker|stickers)$/i.test(sub)) {
+        const [acao, ...resto] = arg.split(/\s+/).filter(Boolean);
+        if (!acao || /^(lista|list)$/i.test(acao)) {
+          const figs = await listStickers();
+          if (!figs.length)
+            return m.reply(`🎴 Nenhuma figurinha ainda. Responde uma figurinha com *${prefix}${inputCMD} fig add* que ela vê, cataloga e passa a mandar no contexto.`);
+          return m.reply([`🎴 *Figurinhas dela* (${figs.length})`, "", ...figs.map((s) => `• *${s.tags[0]}* — ${s.desc || s.tags.join(", ")}`)].join("\n"));
+        }
+        if (!isCreator && !modcheck) return m.reply("🔒 Só o dono mexe nas figurinhas dela.");
+        if (/^(add|adicionar|salvar)$/i.test(acao)) {
+          if (m.quoted?.type !== "stickerMessage")
+            return m.reply(`🎴 Responde *uma figurinha* com *${prefix}${inputCMD} fig add* (pode passar a tag: *fig add risada*).`);
+          await doReact("👀");
+          const buf = await m.quoted.download().catch(() => null);
+          if (!buf?.length) return m.reply("❌ Não consegui baixar essa figurinha, tenta de novo.");
+          const manualTag = slugTag(resto.join(" "));
+          const seen = manualTag ? null : await describeSticker(slot, buf);
+          const { sticker, duplicate } = await addSticker(buf, {
+            desc: seen?.desc || (manualTag ? `figurinha de ${manualTag}` : ""),
+            tags: manualTag ? [manualTag] : seen?.tags || [],
+            addedBy: m.sender,
+          });
+          return m.reply(
+            duplicate
+              ? `🎴 Essa já tá na biblioteca: *${sticker.tags[0]}* — ${sticker.desc}`
+              : `🎴 Figurinha salva! Ela viu e catalogou como *${sticker.tags.join(", ")}*${sticker.desc ? `\n_${sticker.desc}_` : ""}\nAgora ela manda sozinha quando o contexto combinar.`,
+          );
+        }
+        if (/^(del|apagar|remover)$/i.test(acao)) {
+          const gone = await removeSticker(resto.join(" "));
+          return m.reply(gone ? `🗑️ Figurinha *${gone.tags[0]}* apagada.` : "❔ Não achei essa figurinha. Vê a lista: *fig*");
+        }
+        return m.reply(`🎴 Uso: *${prefix}${inputCMD} fig* lista · responde figurinha com *fig add [tag]* · *fig del tag*`);
+      }
       if (/^(on|off|nome|provedor|modelo|baseurl)$/i.test(sub)) {
         if (!isCreator && !modcheck)
           return m.reply("🔒 Só o dono configura a IA.");
@@ -117,11 +156,16 @@ export default {
           slotId: inputCMD,
           chatJid: m.from,
         });
+        const { text: cleanAnswer, sticker } = extractStickerMarker(answer, await listStickers().catch(() => []));
         if (answer) {
           rememberSlotTurn(histKey, "user", `[${m.pushName || "alguem"}]: ${raw}`);
-          rememberSlotTurn(histKey, "assistant", answer);
+          rememberSlotTurn(histKey, "assistant", cleanAnswer || answer);
         }
-        await m.reply(answer || "🤔 A IA respondeu vazio, tenta de novo.");
+        await m.reply(cleanAnswer || "🤔 A IA respondeu vazio, tenta de novo.");
+        if (sticker && stickerCooldownOk(m.from)) {
+          const buf = await stickerBuffer(sticker).catch(() => null);
+          if (buf) await Apex.sendMessage(m.from, { sticker: buf }).catch(() => {});
+        }
       } catch (e) {
         await m.reply(`❌ ${slot.name}: ${e.message}`);
       } finally {

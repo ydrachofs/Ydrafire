@@ -24,6 +24,7 @@ import {
 } from "./System/RateLimit.js";
 import { classifyBotMessage } from "./System/Antibot.js";
 import { scanMessageForLinks } from "./System/Antilink.js";
+import { listStickers, extractStickerMarker, stickerBuffer, stickerCooldownOk } from "./System/Stickers.js";
 import { parseInteractiveReply, INTERACTIVE_RESPONSE_TYPES } from "./System/InteractiveMenu.js";
 import { scheduleReply } from "./System/ReplyDelay.js";
 import {
@@ -682,10 +683,15 @@ export default async (Apex, m, commands, chatUpdate) => {
                 chatJid: m.from,
               });
               if (answer) {
+                const { text: cleanAnswer, sticker } = extractStickerMarker(answer, await listStickers().catch(() => []));
                 rememberSlotTurn(histKey, "user", `[${m.pushName || "alguem"}]: ${budy}`);
-                rememberSlotTurn(histKey, "assistant", answer);
+                rememberSlotTurn(histKey, "assistant", cleanAnswer || answer);
                 autoFollowUp.set(followKey, Date.now() + 120_000);
-                await m.reply(answer);
+                if (cleanAnswer) await m.reply(cleanAnswer);
+                if (sticker && stickerCooldownOk(m.from)) {
+                  const buf = await stickerBuffer(sticker).catch(() => null);
+                  if (buf) await Apex.sendMessage(m.from, { sticker: buf }).catch(() => {});
+                }
               }
             } catch (e) {
               console.error("[ A.P.E.X ] IA automatica:", e.message);

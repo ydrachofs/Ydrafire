@@ -8,6 +8,7 @@ import fs from "fs";
 import path from "path";
 import { personaById } from "./Personas.js";
 import { applyMessageEmotions, emotionPrompt } from "./Emotions.js";
+import { listStickers, stickerCatalogPrompt } from "./Stickers.js";
 
 const dataFile = (name) =>
   process.env[name === "panel-config.json" ? "PANEL_CONFIG_FILE" : "PANEL_INBOX_FILE"] ||
@@ -283,12 +284,13 @@ export async function askSlot(slot, prompt, persona = "", opts = {}) {
       sender: opts.senderId || opts.senderName || "",
     }).catch(() => null);
   }
+  const figCatalog = stickerCatalogPrompt(await listStickers().catch(() => []));
   const system = slotPersona(slot, persona, {
     isOwner: !!opts.isOwner,
     senderName: opts.senderName || "",
     persona: chosenPersona,
     emotions,
-  });
+  }) + figCatalog;
   const history = (Array.isArray(opts.history) ? opts.history.slice(-12) : [])
     .map((h) => ({ role: h.role, text: sanitizeChatText(h.text) }))
     .filter((h) => h.text);
