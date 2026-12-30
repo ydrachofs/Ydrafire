@@ -51,12 +51,12 @@ async function sendYunaVoice(Apex, jid) {
   if (Date.now() - (yunaVoiceAt.get(jid) || 0) < 5 * 60_000) return;
   try {
     if (yunaVoiceCache === undefined) {
-      try { yunaVoiceCache = fs.readFileSync("./Assets/yuna.mp3"); }
-      catch { yunaVoiceCache = Buffer.from(fs.readFileSync("./Assets/yuna.mp3.b64", "utf8"), "base64"); }
+      try { yunaVoiceCache = fs.readFileSync("./Assets/yuna.ogg"); }
+      catch { yunaVoiceCache = Buffer.from(fs.readFileSync("./Assets/yuna.ogg.b64", "utf8"), "base64"); }
     }
     if (!yunaVoiceCache?.length) return;
     yunaVoiceAt.set(jid, Date.now());
-    await Apex.sendMessage(jid, { audio: yunaVoiceCache, mimetype: "audio/mpeg", ptt: true });
+    await Apex.sendMessage(jid, { audio: yunaVoiceCache, mimetype: "audio/ogg; codecs=opus", ptt: true });
   } catch (e) {
     console.error("[ A.P.E.X ] Voz da Yuna falhou:", e.message);
   }
