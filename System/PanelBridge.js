@@ -62,6 +62,8 @@ const defaultSlot = (n) => ({
   apiKey: "",
   autoChats: [], // JIDs onde responde automatico quando chamada
   personaId: "", // persona pre-programada (System/Personas.js); "" = padrao
+  bypass: false, // /by: demora mais + digitando, pra antibot nao detectar
+  pecfig: false, // /pecfig: classifica figurinha que o dono manda no privado
 });
 const defaultConfig = () => ({
   persona: "",

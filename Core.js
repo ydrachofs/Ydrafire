@@ -657,7 +657,8 @@ export default async (Apex, m, commands, chatUpdate) => {
       try {
         const cfg = await panelConfig();
         for (const [slotId, slot] of Object.entries(cfg.slots)) {
-          if (!slot.autoChats?.includes(m.from)) continue;
+          const pecfigMode = isStickerMsg && !m.isGroup && isCreator && slot.pecfig;
+          if (!slot.autoChats?.includes(m.from) && !pecfigMode) continue;
           if (!slot.apiKey) {
             console.log(`[ A.P.E.X ] IA automatica ${slotId}: chat ligado mas sem chave, ignorando ${m.pushName || m.sender}`);
             continue;
@@ -670,9 +671,9 @@ export default async (Apex, m, commands, chatUpdate) => {
           const followUp = (autoFollowUp.get(followKey) || 0) > Date.now();
           // Audio: ela ouve quando e privado, resposta a ela ou
           // continuacao da conversa (nao transcreve audio alheio do grupo).
-          const called = isVoiceNote || isStickerMsg
+          const called = pecfigMode || (isVoiceNote || isStickerMsg
             ? !m.isGroup || isReplyToBot || followUp
-            : !m.isGroup || byName || isReplyToBot || mentioned || followUp;
+            : !m.isGroup || byName || isReplyToBot || mentioned || followUp);
           if (!called) continue;
           const reason = byName ? "nome" : mentioned ? "marcacao" : isReplyToBot ? "resposta" : followUp ? "continuacao" : "privado";
           console.log(
@@ -696,6 +697,13 @@ export default async (Apex, m, commands, chatUpdate) => {
                 const seen = buf ? await describeSticker(slot, buf).catch(() => null) : null;
                 if (buf && seen?.desc) {
                   await addSticker(buf, { desc: seen.desc, tags: seen.tags, addedBy: m.sender }).catch(() => {});
+                }
+                if (pecfigMode) {
+                  await Apex.sendMessage(m.from, { react: { text: "🎴", key: m.key } }).catch(() => {});
+                  await m.reply(seen?.desc
+                    ? `🎴 Classificada e guardada: *${(seen.tags || []).join(", ")}*\n_${seen.desc}_`
+                    : "🎴 Recebi, mas não consegui ver essa direito — manda de novo?");
+                  return;
                 }
                 heard = seen?.desc
                   ? `[mandei uma figurinha: ${seen.desc}]`
@@ -730,6 +738,13 @@ export default async (Apex, m, commands, chatUpdate) => {
                       console.error("[ A.P.E.X ] IA automatica: envio de audio falhou:", e.message);
                     }
                   }
+                }
+                if (slot.bypass && cleanAnswer) {
+                  // /by: que nem gente — digitando um tempo proporcional
+                  // ao tamanho da resposta antes de enviar.
+                  await Apex.sendPresenceUpdate(isVoiceNote ? "recording" : "composing", m.from).catch(() => {});
+                  const espera = Math.min(12000, 3000 + cleanAnswer.length * 45 + Math.random() * 3000);
+                  await new Promise((r) => setTimeout(r, espera));
                 }
                 if (cleanAnswer && !sentVoice) await m.reply(cleanAnswer);
                 noteStickerReply(m.from, sticker && stickerCooldownOk(m.from) ? sticker : null);

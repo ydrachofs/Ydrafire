@@ -19,10 +19,45 @@ import { listStickers, addSticker, removeSticker, describeSticker, redescribeMis
 
 export default {
   name: "muse",
-  alias: ["muse", "musevideo", "musefoto", "museimagem", "muse1", "muse2"],
-  uniquecommands: ["muse", "musevideo", "musefoto", "muse1", "muse2"],
-  description: "Pede foto/video pra Muse; /muse1 e /muse2 = IA com chave propria, personas (/muse1 per) e figurinhas (/muse1 fig)",
+  alias: ["muse", "musevideo", "musefoto", "museimagem", "muse1", "muse2", "at", "by", "pecfig"],
+  uniquecommands: ["muse", "musevideo", "musefoto", "muse1", "muse2", "at", "by", "pecfig"],
+  description: "Pede foto/video pra Muse; /muse1 e /muse2 = IA com chave propria e personas; /at liga em todos os grupos, /by bypass antibot, /pecfig classifica figurinhas no privado",
   start: async (Apex, m, { inputCMD, text, doReact, prefix, isCreator, modcheck }) => {
+    // /at, /by, /pecfig: atalhos do dono pro /muse1.
+    if (inputCMD === "at" || inputCMD === "by" || inputCMD === "pecfig") {
+      if (!isCreator && !modcheck) return m.reply("🔒 Só o dono usa esse comando.");
+      const arg = String(text || "").trim().toLowerCase();
+      if (inputCMD === "at") {
+        const groups = await Apex.groupFetchAllParticipating().catch(() => ({}));
+        const jids = Object.keys(groups || {});
+        let ligou = 0;
+        await updatePanelConfig((c) => {
+          const s = c.slots.muse1;
+          if (arg === "off") {
+            s.autoChats = s.autoChats.filter((j) => !j.endsWith("@g.us"));
+          } else {
+            for (const j of jids) if (!s.autoChats.includes(j)) { s.autoChats.push(j); ligou++; }
+          }
+        });
+        return m.reply(arg === "off"
+          ? "🔕 Chatbot desligado em todos os grupos."
+          : `✅ Chatbot ligado em *${jids.length} grupo(s)* (${ligou} novo(s))! Ela responde quando chamarem pelo nome, marcarem ou responderem ela. Desligar tudo: *${prefix}at off*`);
+      }
+      const campo = inputCMD === "by" ? "bypass" : "pecfig";
+      let estado = false;
+      await updatePanelConfig((c) => {
+        const s = c.slots.muse1;
+        s[campo] = arg === "off" ? false : arg === "on" ? true : !s[campo];
+        estado = s[campo];
+      });
+      return m.reply(inputCMD === "by"
+        ? estado
+          ? "🕵️ *Bypass ligado*: ela demora mais pra responder e fica 'digitando…' que nem gente, pra antibot não detectar a IA. Desligar: */by off*"
+          : "🕵️ Bypass desligado: respostas no ritmo normal."
+        : estado
+          ? "🎴 *Pecfig ligado*: manda as figurinhas aqui no privado do bot, uma por uma ou várias — ela classifica, organiza na biblioteca e reage a cada uma. Desligar: */pecfig off*"
+          : "🎴 Pecfig desligado.");
+    }
     // /muse1 e /muse2: IA adicionada pelo Ikaro (chave no painel/.env).
     // Qualquer um pergunta; so dono/mod configura e liga o automatico.
     if (inputCMD === "muse1" || inputCMD === "muse2") {
