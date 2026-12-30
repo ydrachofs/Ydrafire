@@ -80,3 +80,34 @@ test("conversa normal e ID curto sozinho nao apagam", () => {
   );
   assert.equal(classifyBotMessage({}).isBot, false);
 });
+
+import { resetAntibotHistory } from "../System/Antibot.js";
+
+test("interativa escondida em wrapper e botMetadata apagam", () => {
+  assert.equal(classifyBotMessage({ id: HUMAN_ID, type: "ephemeralMessage", message: { ephemeralMessage: { message: { buttonsMessage: {} } } } }).isBot, true);
+  assert.equal(classifyBotMessage({ id: HUMAN_ID, type: "conversation", text: "oi", message: { extendedTextMessage: { contextInfo: { botMetadata: { personaId: "x" } } } } }).isBot, true);
+});
+
+test("id 18hex sozinho nao apaga, com prefixo estrangeiro apaga", () => {
+  resetAntibotHistory();
+  assert.equal(classifyBotMessage({ id: "A1B2C3D4E5F6071829", type: "conversation", text: "oi gente" }).isBot, false);
+  assert.equal(classifyBotMessage({ id: "A1B2C3D4E5F6071829", type: "conversation", text: "!menu" }).isBot, true);
+});
+
+test("assinatura de menu com id humano nao apaga; com id curto apaga", () => {
+  const txt = "╭─ MENU\n│ !ping\n│ !sticker\nPrefixo: !";
+  assert.equal(classifyBotMessage({ id: HUMAN_ID, type: "extendedTextMessage", text: txt }).isBot, false);
+  assert.equal(classifyBotMessage({ id: "A1B2C3D4E5F60718", type: "extendedTextMessage", text: txt }).isBot, true);
+});
+
+test("comportamento: rajada de comandos estrangeiros com id curto", () => {
+  resetAntibotHistory();
+  const base = { id: "A1B2C3D4E5F60718", type: "conversation", senderKey: "g|s" };
+  classifyBotMessage({ ...base, text: "oi", now: 1000 });
+  const v = classifyBotMessage({ ...base, text: "!ping", now: 2000 });
+  assert.equal(v.isBot, true); // id curto + prefixo ja apaga
+});
+
+test("resposta interativa nunca apaga", () => {
+  assert.equal(classifyBotMessage({ id: "BAE5A1B2C3D4E5F6", type: "buttonsResponseMessage", text: "!menu" }).isBot, false);
+});

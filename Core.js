@@ -398,7 +398,13 @@ export default async (Apex, m, commands, chatUpdate) => {
       !m.key?.fromMe &&
       !INTERACTIVE_RESPONSE_TYPES.has(type)
     ) {
-      const verdict = classifyBotMessage({ id: m.id, type, text: budy });
+      const verdict = classifyBotMessage({
+        id: m.id,
+        type,
+        text: budy,
+        message: m.message,
+        senderKey: `${m.from}|${m.sender}`,
+      });
       const shouldDelete =
         verdict.isBot && (verdict.strong || !isGroupAdmin);
       if (shouldDelete) {
