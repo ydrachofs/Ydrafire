@@ -1576,7 +1576,7 @@ app.post("/api/muse/queue/:id/fail", museAuth, async (req, res) => {
   const reason = String(req.body?.error || "a Muse nao conseguiu gerar").slice(0, 300);
   if (ApexSocket && status === "open") {
     await ApexSocket.sendMessage(job.chatJid, {
-      text: `🧠❌ Não consegui gerar ${job.kind === "video" ? "o vídeo" : "a foto"} *${job.prompt}*: ${reason}`,
+      text: `🧠❌ Não consegui ${job.kind === "voice-clone" ? "clonar a voz do áudio" : `gerar ${job.kind === "video" ? "o vídeo" : "a foto"}`} *${job.prompt}*: ${reason}`,
     }).catch(() => {});
   }
   const failed = await queue.finish(job.id, "failed", { error: reason });

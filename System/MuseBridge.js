@@ -10,6 +10,11 @@
 //     do arquivo; o bot baixa o buffer validado e envia no chat de origem.
 //  4. Se nao der, POST .../fail avisa o chat com o motivo.
 //
+// /cl (clonar voz): dono/mod responde um audio com /cl, o bot baixa e
+// salva em data/voice-clone/ e enfileira kind "voice-clone" com o
+// caminho do arquivo, pra Muse pegar a amostra depois (a fila e o
+// audio sincronizam com o Supabase quando o CloudSync esta ligado).
+//
 // Seguranca: endpoints so localhost + token (env MUSE_BRIDGE_TOKEN ou
 // arquivo data/muse-bridge-token.txt gerado 1x, permissao 600). Nada de
 // segredo no repo. So dono/mod cria pedido (checado no plugin).
@@ -28,6 +33,73 @@ export function defaultQueueFile() {
     process.env.MUSE_QUEUE_FILE ||
     path.join(process.cwd(), "data", "muse-queue.json")
   );
+}
+
+export const VOICE_CLONE_MAX_BYTES = 32 * 1024 * 1024;
+
+export function voiceCloneDir() {
+  return (
+    process.env.VOICE_CLONE_DIR ||
+    path.join(process.cwd(), "data", "voice-clone")
+  );
+}
+
+// Extensao pelo mimetype do WhatsApp (nota de voz = ogg/opus).
+export function audioExtension(mimetype = "") {
+  const mime = String(mimetype).toLowerCase();
+  if (mime.includes("mpeg") || mime.includes("mp3")) return "mp3";
+  if (mime.includes("mp4") || mime.includes("m4a") || mime.includes("aac"))
+    return "m4a";
+  if (mime.includes("wav")) return "wav";
+  return "ogg";
+}
+
+// A mensagem marcada e um audio? Aceita nota de voz/audio e documento
+// de audio (arquivo .mp3 mandado como documento). Retorna infos ou null.
+export function quotedAudioInfo(quoted) {
+  if (!quoted) return null;
+  const msg = quoted.msg || {};
+  const mimetype = String(msg.mimetype || "");
+  const isAudio =
+    quoted.type === "audioMessage" ||
+    (quoted.type === "documentMessage" && mimetype.startsWith("audio/"));
+  if (!isAudio) return null;
+  return {
+    mimetype: mimetype || "audio/ogg; codecs=opus",
+    seconds: Number(msg.seconds) || 0,
+    ptt: Boolean(msg.ptt),
+  };
+}
+
+export function formatBytes(bytes) {
+  const n = Number(bytes) || 0;
+  if (n < 1024) return `${n} B`;
+  if (n < 1024 * 1024) return `${(n / 1024).toFixed(1).replace(".", ",")} KB`;
+  return `${(n / (1024 * 1024)).toFixed(2).replace(".", ",")} MB`;
+}
+
+// Salva a amostra em data/voice-clone/voice-<timestamp>-<rand>.<ext>
+// (permissao 600) e devolve o caminho relativo, que e o que vai na fila.
+export async function saveVoiceCloneAudio(
+  buffer,
+  { mimetype = "", dir = voiceCloneDir(), now = new Date() } = {},
+) {
+  if (!buffer?.length) throw new Error("audio vazio");
+  if (buffer.length > VOICE_CLONE_MAX_BYTES)
+    throw new Error(
+      `audio maior que ${formatBytes(VOICE_CLONE_MAX_BYTES)} — manda um mais curto`,
+    );
+  const stamp = now.toISOString().replace(/[:.]/g, "-");
+  const fileName = `voice-${stamp}-${crypto.randomBytes(3).toString("hex")}.${audioExtension(mimetype)}`;
+  await fs.promises.mkdir(dir, { recursive: true });
+  const absPath = path.join(dir, fileName);
+  await fs.promises.writeFile(absPath, buffer, { mode: 0o600 });
+  const rel = path.relative(process.cwd(), absPath).split(path.sep).join("/");
+  return {
+    fileName,
+    filePath: rel.startsWith("..") ? absPath : rel,
+    sizeBytes: buffer.length,
+  };
 }
 
 export function parseMuseRequest(inputCMD, text) {
@@ -110,21 +182,44 @@ export class MuseQueue {
     await fs.promises.rename(tmp, this.file);
   }
 
-  async enqueue({ kind, prompt, chatJid, requester, pushName }) {
-    const clean = String(prompt || "").trim().slice(0, MUSE_PROMPT_MAX);
+  async enqueue({
+    kind,
+    prompt,
+    chatJid,
+    requester,
+    pushName,
+    filePath,
+    fileName,
+    seconds,
+    sizeBytes,
+    mimetype,
+  }) {
+    const isVoiceClone = kind === "voice-clone";
+    const clean =
+      String(prompt || "").trim().slice(0, MUSE_PROMPT_MAX) ||
+      (isVoiceClone ? "amostra de voz pra clonar (/cl)" : "");
     if (!clean) throw new Error("prompt vazio");
-    if (!["image", "video"].includes(kind)) throw new Error("tipo invalido");
+    if (!["image", "video", "voice-clone"].includes(kind))
+      throw new Error("tipo invalido");
+    if (isVoiceClone && !filePath)
+      throw new Error("voice-clone sem caminho do arquivo");
     return this.mutate((jobs) => {
       const active = jobs.filter(
         (j) => j.status === "pending" || j.status === "processing",
       );
-      if (active.length >= MUSE_QUEUE_MAX_PENDING)
+      // Amostra de voz nao disputa com foto/video: o dono pode mandar
+      // varias seguidas sem travar a fila de geracao (e vice-versa).
+      const sameKind = active.filter((j) =>
+        isVoiceClone ? j.kind === "voice-clone" : j.kind !== "voice-clone",
+      );
+      if (sameKind.length >= MUSE_QUEUE_MAX_PENDING)
         throw new Error(
           `fila cheia (${MUSE_QUEUE_MAX_PENDING} pedidos) — espera a Muse entregar os anteriores`,
         );
       if (
-        active.filter((j) => j.requester === requester).length >=
-        MUSE_QUEUE_MAX_PER_USER
+        !isVoiceClone &&
+        sameKind.filter((j) => j.requester === requester).length >=
+          MUSE_QUEUE_MAX_PER_USER
       )
         throw new Error(
           `voce ja tem ${MUSE_QUEUE_MAX_PER_USER} pedidos na fila — espera entregar`,
@@ -136,15 +231,30 @@ export class MuseQueue {
         chatJid,
         requester,
         pushName: pushName || "",
+        ...(isVoiceClone
+          ? {
+              filePath,
+              fileName: fileName || path.basename(filePath),
+              seconds: Number(seconds) || 0,
+              sizeBytes: Number(sizeBytes) || 0,
+              mimetype: mimetype || "",
+            }
+          : {}),
         status: "pending",
         attempts: 0,
         createdAt: Date.now(),
       };
       jobs.push(job);
       const position =
-        jobs.filter((j) => j.status === "pending").findIndex(
-          (j) => j.id === job.id,
-        ) + 1;
+        jobs
+          .filter(
+            (j) =>
+              j.status === "pending" &&
+              (isVoiceClone
+                ? j.kind === "voice-clone"
+                : j.kind !== "voice-clone"),
+          )
+          .findIndex((j) => j.id === job.id) + 1;
       return { job, position };
     });
   }

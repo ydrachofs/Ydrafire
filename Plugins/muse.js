@@ -2,7 +2,13 @@
 // entra numa fila persistente; a Muse processa fora do bot, gera a midia
 // e o bot entrega no chat onde foi pedido. So dono/mod (geracao custa
 // tempo/credito da Muse, nao e comando publico).
-import { museQueue, parseMuseRequest } from "../System/MuseBridge.js";
+import {
+  museQueue,
+  parseMuseRequest,
+  quotedAudioInfo,
+  saveVoiceCloneAudio,
+  formatBytes,
+} from "../System/MuseBridge.js";
 import {
   panelConfig,
   updatePanelConfig,
@@ -21,10 +27,64 @@ import { humanWait } from "../System/Bypass.js";
 
 export default {
   name: "muse",
-  alias: ["muse", "musevideo", "musefoto", "museimagem", "muse1", "muse2", "at", "by", "pecfig"],
-  uniquecommands: ["muse", "musevideo", "musefoto", "muse1", "muse2", "at", "by", "pecfig"],
-  description: "Pede foto/video pra Muse; /muse1 e /muse2 = IA com chave propria e personas; /at liga em todos os grupos, /by bypass antibot, /pecfig classifica figurinhas no privado",
+  alias: ["muse", "musevideo", "musefoto", "museimagem", "muse1", "muse2", "at", "by", "pecfig", "cl"],
+  uniquecommands: ["muse", "musevideo", "musefoto", "muse1", "muse2", "at", "by", "pecfig", "cl"],
+  description: "Pede foto/video pra Muse; /muse1 e /muse2 = IA com chave propria e personas; /at liga em todos os grupos, /by bypass antibot, /pecfig classifica figurinhas no privado, /cl manda audio marcado pra Muse clonar a voz",
   start: async (Apex, m, { inputCMD, text, doReact, prefix, isCreator, modcheck }) => {
+    // /cl: clonar voz. Dono/mod responde (marca) um audio com /cl; o
+    // bot baixa, salva em data/voice-clone/ e enfileira pra Muse
+    // pegar a amostra depois. Texto apos o comando vira observacao.
+    if (inputCMD === "cl") {
+      if (!isCreator && !modcheck) return m.reply("🔒 Só o dono usa esse comando.");
+      const info = quotedAudioInfo(m.quoted);
+      if (!info) {
+        await doReact("🎙️");
+        return m.reply(
+          [
+            "🎙️ *Clonar voz* — como usar:",
+            "",
+            `1. Manda ou encaminha aqui o áudio com a voz (ideal: 30s a 1min, limpo, sem música nem ruído)`,
+            `2. Responde *marcando esse áudio* com *${prefix}cl*`,
+            "",
+            `Eu baixo o arquivo, guardo e mando pra Muse clonar. Pode anotar de quem é: *${prefix}cl voz da Yuna*`,
+          ].join("\n"),
+        );
+      }
+      try {
+        await doReact("👀");
+        const buf = await m.quoted.download().catch(() => null);
+        if (!buf?.length)
+          return m.reply("❌ Não consegui baixar esse áudio, tenta de novo (se for antigo, encaminha ele de novo antes).");
+        const saved = await saveVoiceCloneAudio(buf, { mimetype: info.mimetype });
+        const note = String(text || "").trim();
+        const { job, position } = await museQueue().enqueue({
+          kind: "voice-clone",
+          prompt: note,
+          chatJid: m.from,
+          requester: m.sender,
+          pushName: m.pushName,
+          filePath: saved.filePath,
+          fileName: saved.fileName,
+          seconds: info.seconds,
+          sizeBytes: saved.sizeBytes,
+          mimetype: info.mimetype,
+        });
+        // Linha que a Muse (vigia do terminal/Colab) usa pra acordar.
+        console.log(
+          `[MUSE_QUEUE] id=${job.id} kind=voice-clone chat=${job.chatJid} file=${job.filePath} seconds=${job.seconds} bytes=${job.sizeBytes}`,
+        );
+        await doReact("🎙️");
+        return m.reply(
+          `🎙️ Áudio recebido e guardado pra clonagem!\n` +
+            `⏱️ Duração: *${info.seconds ? `${info.seconds}s` : "não informada"}* · 📦 Tamanho: *${formatBytes(saved.sizeBytes)}*\n` +
+            `📁 Arquivo: \`${saved.filePath}\`\n` +
+            `🧠 Entrou na fila da Muse (posição *${position}*) — ela pega a amostra e clona a voz.${note ? `\n📝 Obs.: *${note}*` : ""}`,
+        );
+      } catch (e) {
+        await doReact("❌");
+        return m.reply(`❌ Não consegui guardar esse áudio: ${e.message}`);
+      }
+    }
     // /at, /by, /pecfig: atalhos do dono pro /muse1.
     if (inputCMD === "at" || inputCMD === "by" || inputCMD === "pecfig") {
       if (!isCreator && !modcheck) return m.reply("🔒 Só o dono usa esse comando.");
@@ -236,7 +296,7 @@ export default {
       if (!active.length) return m.reply("🧠 Fila da Muse vazia, nenhum pedido pendente.");
       const lines = active.map(
         (j, i) =>
-          `${i + 1}. ${j.kind === "video" ? "🎬" : "🖼️"} *${j.prompt.slice(0, 60)}* — ${j.status === "processing" ? "gerando…" : "na fila"} (\`${j.id}\`)`,
+          `${i + 1}. ${j.kind === "video" ? "🎬" : j.kind === "voice-clone" ? "🎙️" : "🖼️"} *${(j.prompt || j.fileName || "").slice(0, 60)}*${j.kind === "voice-clone" && j.seconds ? ` (${j.seconds}s)` : ""} — ${j.status === "processing" ? "processando…" : "na fila"} (\`${j.id}\`)`,
       );
       return m.reply(`🧠 *Fila da Muse* (${active.length})\n\n${lines.join("\n")}`);
     }

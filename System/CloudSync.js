@@ -3,8 +3,9 @@
 // nao faz nada (continua 100% local).
 // Tabela: apex_kv (key text primary key, value jsonb, updated_at timestamptz)
 // Arquivos sincronizados: data/*.json (banco, emocoes, figurinhas-index,
-// painel, fila) + data/stickers/*.webp (base64). Sessao do WhatsApp NAO
-// vai pra nuvem (credencial fica no aparelho).
+// painel, fila) + data/stickers/*.webp e data/voice-clone/* (amostras
+// do /cl) em base64. Sessao do WhatsApp NAO vai pra nuvem (credencial
+// fica no aparelho).
 import fs from "fs";
 import path from "path";
 
@@ -51,6 +52,12 @@ function localFiles() {
         if (f.endsWith(".webp")) out.push(path.join(figDir, f));
       }
     }
+    const voiceDir = path.join(DATA, "voice-clone");
+    if (fs.existsSync(voiceDir)) {
+      for (const f of fs.readdirSync(voiceDir)) {
+        if (/\.(ogg|mp3|m4a|wav)$/i.test(f)) out.push(path.join(voiceDir, f));
+      }
+    }
   } catch {}
   return out;
 }
@@ -93,9 +100,10 @@ export async function cloudPush() {
       const st = fs.statSync(file);
       const sig = `${st.mtimeMs}:${st.size}`;
       if (seen.get(file) === sig) continue;
-      const value = file.endsWith(".webp")
-        ? { b64: fs.readFileSync(file).toString("base64") }
-        : { json: JSON.parse(fs.readFileSync(file, "utf8")) };
+      if (st.size > 16 * 1024 * 1024) continue; // nao entope o Supabase
+      const value = file.endsWith(".json")
+        ? { json: JSON.parse(fs.readFileSync(file, "utf8")) }
+        : { b64: fs.readFileSync(file).toString("base64") };
       await kvSet(relKey(file), value);
       seen.set(file, sig);
       n++;
