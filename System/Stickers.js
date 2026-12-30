@@ -43,11 +43,11 @@ export async function listStickers() {
 
 // Figurinha salva sem a IA ver (ex.: antes da chave): redescreve agora
 // que da, pra ela saber o que esta mandando e nao inventar o conteudo.
-export async function redescribeMissing(slot) {
+export async function redescribeMissing(slot, force = false) {
   const idx = await readIndex();
   let changed = 0;
   for (const s of idx.stickers) {
-    if (s.desc) continue;
+    if (s.desc && !force) continue;
     try {
       const buf = await fs.readFile(path.join(FIG_DIR, s.file));
       const seen = await describeSticker(slot, buf);

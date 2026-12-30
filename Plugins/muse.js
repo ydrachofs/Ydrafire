@@ -116,6 +116,11 @@ export default {
               : `🎴 Figurinha salva! Ela viu e catalogou como *${sticker.tags.join(", ")}*${sticker.desc ? `\n_${sticker.desc}_` : ""}\nAgora ela manda sozinha quando o contexto combinar.`,
           );
         }
+        if (/^(redesc|redescrever|rever)$/i.test(acao)) {
+          const n = await redescribeMissing(slot, true).catch(() => 0);
+          const figs = await listStickers();
+          return m.reply([`🎴 Redescrevi ${n} figurinha(s) vendo de verdade:`, "", ...figs.map((s) => `• *${s.tags[0]}* — ${s.desc || s.tags.join(", ")}`)].join("\n"));
+        }
         if (/^(del|apagar|remover)$/i.test(acao)) {
           const gone = await removeSticker(resto.join(" "));
           return m.reply(gone ? `🗑️ Figurinha *${gone.tags[0]}* apagada.` : "❔ Não achei essa figurinha. Vê a lista: *fig*");
