@@ -23,6 +23,7 @@ import {
   envEnabled,
 } from "./System/RateLimit.js";
 import { classifyBotMessage } from "./System/Antibot.js";
+import { scanMessageForLinks } from "./System/Antilink.js";
 import { parseInteractiveReply, INTERACTIVE_RESPONSE_TYPES } from "./System/InteractiveMenu.js";
 import { scheduleReply } from "./System/ReplyDelay.js";
 import {
@@ -488,41 +489,38 @@ export default async (Apex, m, commands, chatUpdate) => {
       );
     }
 
-    if (isAntilinkOn && m.isGroup && !isAdmin && !isCreator && !modcheck && !isintegrated() && isBotAdmin) {
-      // Match any URL (http/https)
-      const urlRegex = /https?:\/\/[^\s]+/gi;
-      const detectedUrls = budy.match(urlRegex);
-      if (detectedUrls && detectedUrls.length > 0) {
-        // Allow own group invite link
-        let isOwnLink = false;
-        try {
-          const linkgce = await Apex.groupInviteCode(from);
-          isOwnLink = detectedUrls.every((u) => u.includes(`chat.whatsapp.com/${linkgce}`));
-        } catch {}
-
-        if (!isOwnLink) {
-          // Track this deletion so anti-delete ignores it
-          if (!global.botDeletedMsgIds) global.botDeletedMsgIds = new Set();
-          global.botDeletedMsgIds.add(m.id);
-          // Auto-cleanup after 5 minutes to prevent memory leak
-          setTimeout(() => global.botDeletedMsgIds?.delete(m.id), 300000);
-
-          // Delete the message
-          await Apex.sendMessage(from, {
-            delete: {
-              remoteJid: m.from,
-              fromMe: false,
-              id: m.id,
-              participant: m.sender,
-            },
-          });
-          const bvl = `\`\`\`「  Antilink System  」\`\`\`\n\n*⚠️ Link detected !*\n\n*🚫 @${m.sender.split("@")[0]}, you are not allowed to send links in this group !*\n`;
-          await Apex.sendMessage(from, { text: bvl, mentions: [m.sender] }, { quoted: m });
+    // Antilink reforcado (System/Antilink.js): normaliza disfarces
+    // (homoglifos, zero-width, espacos, [dot], hxxp), pega dominio sem
+    // esquema, encurtador, legenda, nome de documento, vCard, botao/
+    // nativeFlow com URL e convite nativo de grupo. Admin/dono/mod
+    // isentos; convite do proprio grupo e permitido.
+    if (isAntilinkOn && m.isGroup && !isAdmin && !isCreator && !modcheck && !isintegrated() && isBotAdmin && !itsMe) {
+      let ownInviteCode = "";
+      try { ownInviteCode = await Apex.groupInviteCode(from); } catch {}
+      const scan = scanMessageForLinks({ text: budy, message: m.message, ownInviteCode });
+      if (scan.hasLink && !scan.ownOnly) {
+        if (!global.botDeletedMsgIds) global.botDeletedMsgIds = new Set();
+        global.botDeletedMsgIds.add(m.id);
+        setTimeout(() => global.botDeletedMsgIds?.delete(m.id), 300000);
+        const participantForms = [m.key?.participant, m.sender, m.key?.participantAlt, resolvedSender]
+          .filter((v, i, a) => v && a.indexOf(v) === i);
+        let deleted = false;
+        for (const participant of participantForms) {
+          try {
+            await Apex.sendMessage(from, { delete: { remoteJid: m.key?.remoteJid || m.from, fromMe: false, id: m.id, participant } });
+            deleted = true; break;
+          } catch {}
         }
+        console.log(`[ A.P.E.X ] Antilink: ${deleted ? "apagou" : "NAO conseguiu apagar"} link de ${m.sender} (${scan.links.slice(0, 3).join(", ")})`);
+        if (deleted) {
+          const bvl = `\`\`\`「  Antilink System  」\`\`\`\n\n*⚠️ Link detectado!*\n\n*🚫 @${m.sender.split("@")[0]}, links não são permitidos neste grupo!*\n`;
+          await Apex.sendMessage(from, { text: bvl, mentions: [m.sender] }, { quoted: m }).catch(() => {});
+        }
+        return;
       }
     }
 
-    // Antispam de grupo (/antispam on): flood apaga a mensagem excedente.
+    // Antispam de grupo    // Antispam de grupo (/antispam on): flood apaga a mensagem excedente.
     // Admin/dono/mod sao isentos; sem bot admin nao da para apagar, entao
     // nesse caso nao bloqueia nada (so o limiter de comandos continua).
     if (
