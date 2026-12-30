@@ -41,6 +41,27 @@ export async function listStickers() {
   return (await readIndex()).stickers;
 }
 
+// Figurinha salva sem a IA ver (ex.: antes da chave): redescreve agora
+// que da, pra ela saber o que esta mandando e nao inventar o conteudo.
+export async function redescribeMissing(slot) {
+  const idx = await readIndex();
+  let changed = 0;
+  for (const s of idx.stickers) {
+    if (s.desc) continue;
+    try {
+      const buf = await fs.readFile(path.join(FIG_DIR, s.file));
+      const seen = await describeSticker(slot, buf);
+      if (seen?.desc) {
+        s.desc = seen.desc;
+        if (seen.tags?.length) s.tags = seen.tags;
+        changed++;
+      }
+    } catch {}
+  }
+  if (changed) await writeIndex(idx);
+  return changed;
+}
+
 export async function addSticker(buffer, { desc = "", tags = [], addedBy = "" } = {}) {
   if (!buffer?.length) throw new Error("figurinha vazia");
   if (buffer.length > MAX_BYTES) throw new Error("figurinha grande demais (max 2 MB)");
@@ -93,8 +114,9 @@ export function findSticker(stickers, tag) {
 
 // Catalogo pro prompt: so tag + descricao curta (nunca o arquivo).
 export function stickerCatalogPrompt(stickers) {
-  if (!stickers?.length) return "";
+  if (!stickers?.some((s) => s.desc)) return "";
   const lines = stickers
+    .filter((s) => s.desc)
     .slice(0, 60)
     .map((s) => `- [fig:${s.tags[0]}] ${s.desc || s.tags.join(", ")} (situacoes: ${s.tags.join(", ")})`);
   return [

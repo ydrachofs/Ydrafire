@@ -708,8 +708,13 @@ export default async (Apex, m, commands, chatUpdate) => {
                 if ((isVoiceNote || wantsAudio) && cleanAnswer) {
                   const voice = await speakPersona(slot, personaById(slot.personaId), cleanAnswer).catch(() => null);
                   if (voice?.buffer) {
-                    await Apex.sendMessage(m.from, { audio: voice.buffer, mimetype: voice.mimetype, ptt: true }, { quoted: m }).catch(() => {});
-                    sentVoice = true;
+                    try {
+                      await Apex.sendMessage(m.from, { audio: voice.buffer, mimetype: voice.mimetype, ptt: true }, { quoted: m });
+                      sentVoice = true;
+                      console.log("[ A.P.E.X ] IA automatica muse" + slotId + ": respondeu em audio");
+                    } catch (e) {
+                      console.error("[ A.P.E.X ] IA automatica: envio de audio falhou:", e.message);
+                    }
                   }
                 }
                 if (cleanAnswer && !sentVoice) await m.reply(cleanAnswer);

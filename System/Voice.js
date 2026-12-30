@@ -2,6 +2,31 @@
 // RESPONDE em audio com a voz propria de cada persona (Gemini TTS;
 // fallback Google TTS pt-BR). Yuna/Bia/Valentina tem vozes diferentes.
 import { fetchMediaBuffer } from "./MediaDl.js";
+import { execFile } from "node:child_process";
+import fs from "node:fs";
+import os from "node:os";
+import path from "node:path";
+import ffmpegPath from "./Ffmpeg.js";
+
+// Nota de voz do WhatsApp so abre em OGG/Opus: converte WAV/MP3 do TTS.
+async function toOpus(buffer, ext) {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "apex-voice-"));
+  const inp = path.join(dir, `in.${ext}`), out = path.join(dir, "out.ogg");
+  try {
+    fs.writeFileSync(inp, buffer);
+    await new Promise((resolve, reject) => {
+      execFile(ffmpegPath(), ["-y", "-i", inp, "-c:a", "libopus", "-b:a", "32k", "-ar", "48000", "-ac", "1", out],
+        { timeout: 30_000 }, (e) => (e ? reject(e) : resolve()));
+    });
+    const ogg = fs.readFileSync(out);
+    return ogg.length ? { buffer: ogg, mimetype: "audio/ogg; codecs=opus" } : null;
+  } catch (e) {
+    console.error("[ A.P.E.X ] Voz: conversao opus falhou:", e.message);
+    return null;
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+}
 
 export const PERSONA_VOICES = {
   "anime-obcecada": { gemini: "Leda", desc: "jovem, fofa e animada" },
@@ -104,15 +129,15 @@ export async function speakPersona(slot, persona, text) {
       const inline = data?.candidates?.[0]?.content?.parts?.find((p) => p.inlineData)?.inlineData;
       if (res.ok && inline?.data) {
         const rate = Number(String(inline.mimeType || "").match(/rate=(\d+)/)?.[1]) || 24000;
-        return { buffer: pcmToWav(Buffer.from(inline.data, "base64"), rate), mimetype: "audio/wav" };
+        return toOpus(pcmToWav(Buffer.from(inline.data, "base64"), rate), "wav");
       }
-    } catch {}
+    } catch (e) { console.error("[ A.P.E.X ] Voz: TTS Gemini falhou:", e.message); }
   }
   // Fallback sem chave Gemini: Google TTS pt-BR (voz padrao).
   try {
     const url = `https://translate.google.com/translate_tts?ie=UTF-8&client=tw-ob&tl=pt-BR&q=${encodeURIComponent(clean.slice(0, 200))}`;
     const buffer = await fetchMediaBuffer(url);
-    if (buffer?.length) return { buffer, mimetype: "audio/mpeg" };
+    if (buffer?.length) return toOpus(buffer, "mp3");
   } catch {}
   return null;
 }

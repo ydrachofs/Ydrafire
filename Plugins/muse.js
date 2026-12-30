@@ -15,7 +15,7 @@ import {
 } from "../System/PanelBridge.js";
 import { personaById, resolvePersonaChoice, formatPersonaList } from "../System/Personas.js";
 import { currentEmotions, resetEmotions, formatEmotions, formatEmotionsSummary } from "../System/Emotions.js";
-import { listStickers, addSticker, removeSticker, describeSticker, extractStickerMarker, stickerBuffer, stickerCooldownOk, slugTag } from "../System/Stickers.js";
+import { listStickers, addSticker, removeSticker, describeSticker, redescribeMissing, extractStickerMarker, stickerBuffer, stickerCooldownOk, slugTag } from "../System/Stickers.js";
 
 export default {
   name: "muse",
@@ -90,6 +90,7 @@ export default {
       if (/^(fig|figurinha|figurinhas|sticker|stickers)$/i.test(sub)) {
         const [acao, ...resto] = arg.split(/\s+/).filter(Boolean);
         if (!acao || /^(lista|list)$/i.test(acao)) {
+          await redescribeMissing(slot).catch(() => 0);
           const figs = await listStickers();
           if (!figs.length)
             return m.reply(`🎴 Nenhuma figurinha ainda. Responde uma figurinha com *${prefix}${inputCMD} fig add* que ela vê, cataloga e passa a mandar no contexto.`);
