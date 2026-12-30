@@ -142,6 +142,15 @@ const normText = (t) =>
 export function slotAliases(slot) {
   const name = normText(slot?.name || "muse").trim();
   const aliases = new Set(["muse", "muzi", "muse1", "muse2", "muse 1", "muse 2"]);
+  // Chama pelo nome da persona ativa: Yuna (e "iuna", como falam), Bia,
+  // Valentina. Trocou a persona, o nome que chama troca junto.
+  const persona = personaById(slot?.personaId);
+  if (persona?.characterName) {
+    const pn = normText(persona.characterName).trim();
+    aliases.add(pn);
+    if (pn === "yuna") aliases.add("iuna");
+    if (pn === "valentina") aliases.add("valen");
+  }
   if (name) {
     aliases.add(name);
     aliases.add(name.replace(/\s+/g, ""));
