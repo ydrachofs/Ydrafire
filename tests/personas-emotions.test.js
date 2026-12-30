@@ -16,7 +16,7 @@ const {
   applyMessageEmotions, currentEmotions, resetEmotions,
 } = await import("../System/Emotions.js");
 const { slotPersona, normalizeSlot, sanitizeChatText, sanitizeName,
-  validateSlotOutput, personaFallbackLine } =
+  validateSlotOutput, personaFallbackLine, stripMediaAnnouncements } =
   await import("../System/PanelBridge.js");
 
 test("3 personas adultas com base 0-10", () => {
@@ -120,7 +120,7 @@ test("prompt de emocao: comportamento, sem mandar falar numeros", () => {
   const prompt = emotionPrompt({ amor: 9, ciumes: 9 });
   assert.match(prompt, /possessiva/);
   assert.match(prompt, /Nunca fale numeros/);
-  assert.match(prompt, /sem culpa, sem cobranca/);
+  assert.match(prompt, /chantagem afetiva leve, sem culpa de verdade/);
   assert.doesNotMatch(prompt, /\b\d+\s*\/\s*10\b/);
   assert.doesNotMatch(prompt, /raiva:|amor:|ciumes:/);
 });
@@ -278,4 +278,44 @@ test("v2: formato agrupado (todas) e resumo (maiores + humor)", () => {
   assert.match(resumo, /Humor:/);
   assert.match(resumo, /\/muse1 per/);
   assert.ok(resumo.split("\n").length < todas.split("\n").length);
+});
+
+test("yuna mais agressiva/narcisista/manipuladora/dependente, hierarquia mantida", () => {
+  const p = PERSONAS[0];
+  const tudo = [p.desc, p.role, ...p.traits, p.defect, p.voice.style, p.prompt,
+    p.social.owner, p.social.hostile, ...p.examples].join(" ");
+  for (const termo of [/agressiv/i, /narcisista/i, /manipuladora/i, /dependente/i,
+    /chantagem afetiva leve/i, /cobra/i, /nada delicada/i, /HIERARQUIA FIXA/i,
+    /ele e o dono e manda/i, /nunca chama ele de ikaro/i, /sem odio real/i,
+    /se ele falar serio pra parar, para/i])
+    assert.match(tudo, termo);
+  assert.ok(p.base.ciumes >= 9 && p.base.orgulho >= 9 && p.base.amor >= 9);
+  assert.ok(p.voice.never.some((n) => /anunciar ou prometer figurinha\/audio/i.test(n)));
+});
+
+test("anuncio falso de figurinha/audio e cortado, marcador e fala normal ficam", () => {
+  // frases do print ao vivo 2026-12-30
+  assert.equal(
+    stripMediaAnnouncements("ah, agr que pediu direitinho eu deixo vai kkkk toma aqui sua figurinha, dono bobo"),
+    "ah, agr que pediu direitinho eu deixo vai kkkk");
+  assert.equal(
+    stripMediaAnnouncements("olha ele cobrando figurinha kkkk mentira que esqueci, toma logo aqui que vc fique emburrado, dono bobo"),
+    "olha ele cobrando figurinha kkkk mentira que esqueci");
+  assert.equal(
+    stripMediaAnnouncements("vc e bem esperto ne kkkk toma logo meu áudio entao, bobo"),
+    "vc e bem esperto ne kkkk");
+  assert.equal(stripMediaAnnouncements("vou te mandar um audio ja ja"), "");
+  assert.equal(stripMediaAnnouncements("mandei a figurinha pra vc"), "");
+  // marcador preservado: quem envia e o sistema, sem anuncio no texto
+  assert.equal(stripMediaAnnouncements("toma sua figurinha [fig:ciume]"), "[fig:ciume]");
+  assert.equal(stripMediaAnnouncements("toma meu audio [audio]"), "[audio]");
+  assert.equal(stripMediaAnnouncements("kkkk para [fig:risada]"), "kkkk para [fig:risada]");
+  assert.equal(stripMediaAnnouncements("oi meu bem [audio]"), "oi meu bem [audio]");
+  // conversa normal sobre midia nao e anuncio
+  assert.equal(stripMediaAnnouncements("que figurinha linda kkkk amei"), "que figurinha linda kkkk amei");
+  assert.equal(stripMediaAnnouncements("ouvi seu audio, amei"), "ouvi seu audio, amei");
+  assert.equal(stripMediaAnnouncements("manda uma figurinha ai"), "manda uma figurinha ai");
+  const p = PERSONAS[0];
+  assert.equal(validateSlotOutput("toma aqui sua figurinha, dono bobo", { persona: p }).reason, "anuncio-midia");
+  assert.equal(validateSlotOutput("kkkk para [fig:risada]", { persona: p }).ok, true);
 });

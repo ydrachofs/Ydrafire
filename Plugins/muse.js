@@ -24,6 +24,7 @@ import { personaById, resolvePersonaChoice, formatPersonaList } from "../System/
 import { currentEmotions, resetEmotions, formatEmotions, formatEmotionsSummary } from "../System/Emotions.js";
 import { listStickers, addSticker, removeSticker, describeSticker, redescribeMissing, extractStickerMarker, stickerBuffer, stickerCooldownOk, slugTag, noteStickerReply } from "../System/Stickers.js";
 import { humanWait } from "../System/Bypass.js";
+import { extractAudioMarker, speakPersona } from "../System/Voice.js";
 
 export default {
   name: "muse",
@@ -259,14 +260,30 @@ export default {
           slotId: inputCMD,
           chatJid: m.from,
         });
-        const { text: cleanAnswer, sticker } = extractStickerMarker(answer, await listStickers().catch(() => []), m.from);
+        const { text: noFig, sticker } = extractStickerMarker(answer, await listStickers().catch(() => []), m.from);
+        const { text: cleanAnswer, wantsAudio } = extractAudioMarker(noFig);
         if (answer) {
           rememberSlotTurn(histKey, "user", `[${m.pushName || "alguem"}]: ${raw}`);
           rememberPerson(inputCMD, m.sender, m.pushName, raw, cleanAnswer || answer);
-          rememberSlotTurn(histKey, "assistant", (cleanAnswer || answer) + (sticker ? ` [mandei a figurinha: ${sticker.desc || sticker.tags.join(", ")}]` : ""));
+          rememberSlotTurn(histKey, "assistant", (cleanAnswer || answer) + (sticker ? ` [figurinha enviada pelo sistema: ${sticker.desc || sticker.tags.join(", ")}]` : ""));
         }
-        if (slot.bypass && cleanAnswer) await humanWait(Apex, m.from, cleanAnswer, "composing");
-        await m.reply(cleanAnswer || "🤔 A IA respondeu vazio, tenta de novo.");
+        let sentVoice = false;
+        if (wantsAudio && cleanAnswer) {
+          if (slot.bypass) await humanWait(Apex, m.from, cleanAnswer, "recording");
+          const voice = await speakPersona(slot, personaById(slot.personaId), cleanAnswer).catch(() => null);
+          if (voice?.buffer) {
+            try {
+              await Apex.sendMessage(m.from, { audio: voice.buffer, mimetype: voice.mimetype, ptt: true }, { quoted: m });
+              sentVoice = true;
+            } catch (e) { console.error("[ A.P.E.X ] /muse manual: envio de audio falhou:", e.message); }
+          }
+        }
+        if (!sentVoice && cleanAnswer) {
+          if (slot.bypass) await humanWait(Apex, m.from, cleanAnswer, "composing");
+          await m.reply(cleanAnswer);
+        } else if (!sentVoice && !sticker) {
+          await m.reply("🤔 A IA respondeu vazio, tenta de novo.");
+        }
         noteStickerReply(m.from, sticker && stickerCooldownOk(m.from) ? sticker : null);
         if (sticker) {
           const buf = await stickerBuffer(sticker).catch(() => null);

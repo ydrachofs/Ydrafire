@@ -701,8 +701,8 @@ export default async (Apex, m, commands, chatUpdate) => {
                   return;
                 }
                 heard = seen?.desc
-                  ? `[mandei uma figurinha: ${seen.desc}]`
-                  : "[mandei uma figurinha]";
+                  ? `[a pessoa mandou uma figurinha: ${seen.desc}]`
+                  : "[a pessoa mandou uma figurinha]";
                 console.log(`[ A.P.E.X ] IA automatica ${slotId}: viu figurinha de ${m.pushName || m.sender}: ${heard.slice(0, 80)}`);
               }
               const answer = await askSlot(slot, heard, cfg.persona, {
@@ -718,7 +718,7 @@ export default async (Apex, m, commands, chatUpdate) => {
                 const { text: cleanAnswer, wantsAudio } = extractAudioMarker(noFig);
                 rememberSlotTurn(histKey, "user", `[${m.pushName || "alguem"}]: ${heard}`);
                 rememberPerson(slotId, m.sender, m.pushName, heard, cleanAnswer || answer);
-                rememberSlotTurn(histKey, "assistant", (cleanAnswer || answer) + (sticker ? ` [mandei a figurinha: ${sticker.desc || sticker.tags.join(", ")}]` : ""));
+                rememberSlotTurn(histKey, "assistant", (cleanAnswer || answer) + (sticker ? ` [figurinha enviada pelo sistema: ${sticker.desc || sticker.tags.join(", ")}]` : ""));
                 autoFollowUp.set(followKey, Date.now() + 120_000);
                 // Responde em audio se mandaram audio pra ela ou se ela
                 // pediu com [audio]; voz propria da persona.

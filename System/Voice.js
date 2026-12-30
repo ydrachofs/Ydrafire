@@ -44,7 +44,7 @@ export function extractAudioMarker(answer) {
 }
 
 export const audioPromptHint = (persona) =>
-  `\nAUDIO: voce consegue mandar nota de voz com sua voz (${voiceForPersona(persona).desc}). Quando a pessoa te mandar audio, ou quando uma nota de voz cair melhor que texto (carinho, zoeira, ciume, saudade), termine sua resposta com [audio] e o bot manda sua fala em audio. No maximo 1 em cada 3 respostas, texto curto quando for audio. Nunca explique o marcador.`;
+  `\nAUDIO: voce consegue mandar nota de voz com sua voz (${voiceForPersona(persona).desc}). Quando a pessoa te mandar audio, ou quando uma nota de voz cair melhor que texto (carinho, zoeira, ciume, saudade), termine sua resposta com [audio] e o bot manda sua fala em audio. No maximo 1 em cada 3 respostas, texto curto quando for audio. Nunca explique o marcador. NUNCA anuncie audio no texto ('toma meu audio', 'vou te mandar um audio', 'mandei um audio'): o marcador [audio] sozinho ja envia a nota de voz com a sua fala; sem marcador, nao fale de enviar audio.`;
 
 // Ouve: transcreve o audio recebido com a IA do slot (Gemini/OpenAI).
 export async function transcribeAudio(slot, buffer, mimetype = "audio/ogg") {
