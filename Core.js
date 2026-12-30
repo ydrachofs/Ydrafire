@@ -477,21 +477,8 @@ export default async (Apex, m, commands, chatUpdate) => {
       }
     }
 
-    if (body == prefix) {
-      await doReact("❌");
-      return m.reply(
-        `Bot is active, type *${prefix}help* to see the list of commands.`,
-      );
-    }
-    if (body.startsWith(prefix) && !icmd) {
-      await doReact("❌");
-      return m.reply(
-        `*${budy.replace(
-          prefix,
-          "",
-        )}* - Command not found or plug-in not installed !\n\nIf you want to see the list of commands, type:    *_${prefix}help_*\n\nOr type:  *_${prefix}pluginlist_* to see installable plug-in list.`,
-      );
-    }
+    if (body == prefix) return;
+    if (body.startsWith(prefix) && !icmd) return; // comando invalido: silencio, sem flood
 
     // Antilink reforcado (System/Antilink.js): normaliza disfarces
     // (homoglifos, zero-width, espacos, [dot], hxxp), pega dominio sem
