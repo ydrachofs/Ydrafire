@@ -12,7 +12,8 @@ else
   echo 'PREFIX=/' >> .env
 fi
 # imagens levadas em base64 (repo so aceita texto)
-[ -f Assets/apex.jpg ] || { [ -f Assets/Atlas.jpg ] && cp Assets/Atlas.jpg Assets/apex.jpg || base64 -d Assets/Atlas.jpg.b64 > Assets/apex.jpg 2>/dev/null; }
+# foto do menu (garotinha anime escolhida pelo dono): sempre decodifica a atual
+base64 -d Assets/menu.jpg.b64 > Assets/apex.jpg 2>/dev/null || [ -f Assets/apex.jpg ] || base64 -d Assets/Atlas.jpg.b64 > Assets/apex.jpg 2>/dev/null
 [ -f Frontend/TA.png ] || base64 -d Frontend/TA.png.b64 > Frontend/TA.png 2>/dev/null
 
 [ -d node_modules/@whiskeysockets/baileys ] || npm install --allow-git=all
