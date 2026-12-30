@@ -70,6 +70,7 @@ let mergedCommands = [
   "menucat",
   "sc",
   "support",
+  "instagram",
   "supportgc",
   "script",
   "alive",
@@ -87,7 +88,7 @@ let mergedCommands = [
 export default {
   name: "systemcommands",
   alias: [...mergedCommands],
-  uniquecommands: ["script", "support", "help", "alive", "restart", "base"],
+  uniquecommands: ["script", "support", "instagram", "help", "alive", "restart", "base"],
   description: "All system commands",
   start: async (
     Apex,
@@ -258,11 +259,20 @@ export default {
         break;
       }
 
+      case "instagram":
+      case "insta": {
+        await doReact("📸");
+        await Apex.sendMessage(m.from, {
+          text: "📸 *Instagram da Muse*\n\nSegue lá pra ver os bastidores do bot, da Yuna e dos projetos:\nhttps://www.instagram.com/musebot.apex/\n\n*@musebot.apex* 🧠✨",
+        }, { quoted: m });
+        break;
+      }
+
       case "support":
       case "supportgc": {
         const t0 = Date.now();
         await doReact("🔰");
-        const txt2 = `🔰 *Support Group* 🔰\n\n*${botName}* is an open source project, and we are always happy to help you.\n\n*Link:* ${suppL}\n\n*Note:* Please don't spam in the group, and don't message *Admins directly* without permission. Ask for help inside *Group*.\n\n*Thanks for using A.P.E.X — by A.P.E.X.*`;
+        const txt2 = `🔰 *Support Group* 🔰\n\n*${botName}* is an open source project, and we are always happy to help you.\n\n*Link:* ${suppL}\n\n*Note:* Please don't spam in the group, and don't message *Admins directly* without permission. Ask for help inside *Group*.\n\n*Instagram:* https://www.instagram.com/musebot.apex/\n\n*Thanks for using A.P.E.X — by A.P.E.X.*`;
         await withTimeout(Apex.sendMessage(m.from, { text: txt2 }, { quoted: m }), 15000, "support");
         console.log(`[ A.P.E.X ] /support concluido em ${Date.now() - t0}ms`);
         break;
@@ -403,6 +413,7 @@ export default {
           formattedCommands,
           ``,
           `*ꜱᴜᴘᴘᴏʀᴛ ɢʀᴏᴜᴘ:* \`${prefix}support\``,
+          `📸 *ɪɴꜱᴛᴀɢʀᴀᴍ:* @musebot.apex (\`${prefix}instagram\`)`,
           ``,
           `ᴘᴏᴡᴇʀᴇᴅ ʙʏ: © *ᴀ.ᴘ.ᴇ.x*`,
         ].join("\n");
@@ -501,6 +512,7 @@ export default {
                 `📦 *Comandos:* ${totalCmds} disponiveis`,
                 `🕐 *Uptime:* ${uptimeStr}`,
                 `👑 *Criador:* A.P.E.X`,
+                `📸 *Instagram:* @musebot.apex`,
                 ``,
                 `Toque em *Menu completo* para visualizar os comandos.`,
               ].join("\n"),
