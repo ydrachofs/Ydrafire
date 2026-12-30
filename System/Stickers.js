@@ -121,7 +121,7 @@ export function stickerCatalogPrompt(stickers) {
     .map((s) => `- [fig:${s.tags[0]}] ${s.desc || s.tags.join(", ")} (situacoes: ${s.tags.join(", ")})`);
   return [
     "",
-    "FIGURINHAS: voce tem figurinhas suas pra mandar no zap, que nem gente. Quando a situacao combinar MUITO com uma delas (reacao, zoeira, carinho, ciume...), termine sua resposta com o marcador dela, ex.: \"kkkkk para [fig:risada]\". No maximo 1 figurinha por resposta e nem toda resposta — so quando fizer sentido de verdade, umas 1 em cada 4. Nunca invente marcador fora da lista, nunca explique o marcador.",
+    "FIGURINHAS: voce tem figurinhas suas pra mandar no zap, que nem gente. Quando a situacao combinar MUITO com uma delas (reacao, zoeira, carinho, ciume...), termine sua resposta com o marcador dela, ex.: \"kkkkk para [fig:risada]\". No maximo 1 figurinha por resposta e nem toda resposta — so quando fizer sentido de verdade, umas 1 em cada 4. Nunca invente marcador fora da lista, nunca explique o marcador. Voce SABE o que cada figurinha sua mostra (a descricao da lista): se perguntarem o que voce mandou ou o que esta escrito nela, responda pela descricao, sem inventar outra coisa.",
     ...lines,
   ].join("\n");
 }
@@ -152,7 +152,7 @@ export async function describeSticker(slot, buffer) {
   const provider = String(slot.provider || "gemini").toLowerCase();
   const b64 = buffer.toString("base64");
   const ask =
-    "Descreva esta figurinha de WhatsApp em portugues, bem curto: o que aparece e qual emocao/situacao ela expressa. Responda SO um JSON: {\"desc\":\"...\",\"tags\":[\"risada\",\"zoeira\"]} com 2 a 5 tags curtas de situacao (ex.: risada, ciume, carinho, vergonha, raiva, triste, surpresa, deboche, amor, sono).";
+    "Descreva esta figurinha de WhatsApp em portugues, bem curto: o que aparece, o TEXTO escrito nela exatamente (se tiver) e qual emocao/situacao ela expressa. Responda SO um JSON: {\"desc\":\"...\",\"tags\":[\"risada\",\"zoeira\"]} com 2 a 5 tags curtas de situacao (ex.: risada, ciume, carinho, vergonha, raiva, triste, surpresa, deboche, amor, sono).";
   try {
     let raw = "";
     if (provider === "gemini") {

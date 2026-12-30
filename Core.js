@@ -700,7 +700,7 @@ export default async (Apex, m, commands, chatUpdate) => {
                 const { text: noFig, sticker } = extractStickerMarker(answer, await listStickers().catch(() => []));
                 const { text: cleanAnswer, wantsAudio } = extractAudioMarker(noFig);
                 rememberSlotTurn(histKey, "user", `[${m.pushName || "alguem"}]: ${heard}`);
-                rememberSlotTurn(histKey, "assistant", cleanAnswer || answer);
+                rememberSlotTurn(histKey, "assistant", (cleanAnswer || answer) + (sticker ? ` [mandei a figurinha: ${sticker.desc || sticker.tags.join(", ")}]` : ""));
                 autoFollowUp.set(followKey, Date.now() + 120_000);
                 // Responde em audio se mandaram audio pra ela ou se ela
                 // pediu com [audio]; voz propria da persona.

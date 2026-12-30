@@ -160,7 +160,7 @@ export default {
         const { text: cleanAnswer, sticker } = extractStickerMarker(answer, await listStickers().catch(() => []));
         if (answer) {
           rememberSlotTurn(histKey, "user", `[${m.pushName || "alguem"}]: ${raw}`);
-          rememberSlotTurn(histKey, "assistant", cleanAnswer || answer);
+          rememberSlotTurn(histKey, "assistant", (cleanAnswer || answer) + (sticker ? ` [mandei a figurinha: ${sticker.desc || sticker.tags.join(", ")}]` : ""));
         }
         await m.reply(cleanAnswer || "🤔 A IA respondeu vazio, tenta de novo.");
         if (sticker && stickerCooldownOk(m.from)) {
