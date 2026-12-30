@@ -149,7 +149,7 @@ export function stickerCatalogPrompt(stickers) {
   const lines = stickers.map((s) => `- [fig:${s.tags[0]}] ${s.desc} (situacoes: ${s.tags.join(", ")})`);
   return [
     "",
-    "FIGURINHAS: as opcoes abaixo sao as UNICAS que voce pode mandar agora. Se uma combinar MUITO com a emocao da sua resposta, termine com o marcador dela, ex.: \"kkkkk para [fig:risada]\". O normal e NAO mandar. A figurinha tem que expressar a MESMA emocao do seu texto (depois de carinho, nada de bronca/apaga). Na duvida, nao use. Nunca em assunto serio. Se a mensagem for so risada ou figurinha, pode responder so com o marcador, sem texto. Nunca invente marcador fora da lista nem explique o marcador. NUNCA escreva "[mandei a figurinha: ...]" no texto — isso e so registro interno do historico, nao e pra voce falar. Voce SABE o que cada figurinha sua mostra (a descricao): se perguntarem o que mandou ou o que esta escrito, responda pela descricao, sem inventar.",
+    "FIGURINHAS: as opcoes abaixo sao as UNICAS que voce pode mandar agora. Se uma combinar MUITO com a emocao da sua resposta, termine com o marcador dela, ex.: \"kkkkk para [fig:risada]\". O normal e NAO mandar. A figurinha tem que expressar a MESMA emocao do seu texto (depois de carinho, nada de bronca/apaga). Na duvida, nao use. Nunca em assunto serio. Se a mensagem for so risada ou figurinha, pode responder so com o marcador, sem texto. Nunca invente marcador fora da lista nem explique o marcador. NUNCA escreva o registro interno de figurinha no texto — isso e so registro interno do historico, nao e pra voce falar. Voce SABE o que cada figurinha sua mostra (a descricao): se perguntarem o que mandou ou o que esta escrito, responda pela descricao, sem inventar.",
     ...lines,
   ].join("\n");
 }
