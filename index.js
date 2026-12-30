@@ -27,6 +27,8 @@ import {
   rememberViewOnceBuffer,
 } from "./System/MessageCache.js";
 import { warmMenuHeader } from "./System/InteractiveMenu.js";
+import { startCloudSync } from "./System/CloudSync.js";
+startCloudSync();
 import { enforceAllInfinito, handleGroupsUpdate } from "./System/Infinito.js";
 import { smsg, getBuffer, getSizeMedia } from "./System/Function2.js";
 import { fileURLToPath } from "url";
