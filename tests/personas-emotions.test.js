@@ -161,7 +161,7 @@ test("v2: 22 emocoes armazenadas, base completa nas 3 personas", () => {
     "culpa","inveja","esperanca","ansiedade","curiosidade","frustracao",
     "nostalgia","desprezo"]) assert.ok(EMOTIONS.includes(e), e);
   for (const p of PERSONAS) {
-    assert.ok(p.characterName && p.age >= 18 && p.examples.length === 4);
+    assert.ok(p.characterName && p.age >= 18 && p.examples.length >= 4);
     assert.ok(p.fallbackLines.length >= 3 && p.memory.length >= 2);
     for (const e of EMOTIONS) assert.ok(p.base[e] >= 0 && p.base[e] <= 10, `${p.id}.${e}`);
   }
