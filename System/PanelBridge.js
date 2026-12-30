@@ -10,6 +10,8 @@ import { personaById } from "./Personas.js";
 import { applyMessageEmotions, emotionPrompt } from "./Emotions.js";
 import { listStickers, stickerCatalogPrompt, offerStickers } from "./Stickers.js";
 import { audioPromptHint } from "./Voice.js";
+import { personMemoryPrompt, rememberPerson } from "./PeopleMemory.js";
+export { rememberPerson };
 
 const dataFile = (name) =>
   process.env[name === "panel-config.json" ? "PANEL_CONFIG_FILE" : "PANEL_INBOX_FILE"] ||
@@ -308,7 +310,7 @@ export async function askSlot(slot, prompt, persona = "", opts = {}) {
     senderName: opts.senderName || "",
     persona: chosenPersona,
     emotions,
-  }) + figCatalog + audioPromptHint(chosenPersona);
+  }) + figCatalog + audioPromptHint(chosenPersona) + (opts.slotId ? personMemoryPrompt(opts.slotId, opts.senderId, opts.senderName) : "");
   const history = (Array.isArray(opts.history) ? opts.history.slice(-12) : [])
     .map((h) => ({ role: h.role, text: sanitizeChatText(h.text) }))
     .filter((h) => h.text);

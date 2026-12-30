@@ -11,6 +11,7 @@ import {
   normalizeSlot,
   slotHistory,
   rememberSlotTurn,
+  rememberPerson,
   GEMINI_DEFAULT_MODEL,
 } from "../System/PanelBridge.js";
 import { personaById, resolvePersonaChoice, formatPersonaList } from "../System/Personas.js";
@@ -200,6 +201,7 @@ export default {
         const { text: cleanAnswer, sticker } = extractStickerMarker(answer, await listStickers().catch(() => []), m.from);
         if (answer) {
           rememberSlotTurn(histKey, "user", `[${m.pushName || "alguem"}]: ${raw}`);
+          rememberPerson(inputCMD, m.sender, m.pushName, raw, cleanAnswer || answer);
           rememberSlotTurn(histKey, "assistant", (cleanAnswer || answer) + (sticker ? ` [mandei a figurinha: ${sticker.desc || sticker.tags.join(", ")}]` : ""));
         }
         await m.reply(cleanAnswer || "🤔 A IA respondeu vazio, tenta de novo.");

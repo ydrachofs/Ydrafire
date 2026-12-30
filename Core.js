@@ -36,6 +36,7 @@ import {
   isCalledByName,
   slotHistory,
   rememberSlotTurn,
+  rememberPerson,
 } from "./System/PanelBridge.js";
 
 // IA automatica (/muse1 on): janela de continuacao por chat+slot+pessoa
@@ -722,6 +723,7 @@ export default async (Apex, m, commands, chatUpdate) => {
                 const { text: noFig, sticker } = extractStickerMarker(answer, await listStickers().catch(() => []), m.from);
                 const { text: cleanAnswer, wantsAudio } = extractAudioMarker(noFig);
                 rememberSlotTurn(histKey, "user", `[${m.pushName || "alguem"}]: ${heard}`);
+                rememberPerson(slotId, m.sender, m.pushName, heard, cleanAnswer || answer);
                 rememberSlotTurn(histKey, "assistant", (cleanAnswer || answer) + (sticker ? ` [mandei a figurinha: ${sticker.desc || sticker.tags.join(", ")}]` : ""));
                 autoFollowUp.set(followKey, Date.now() + 120_000);
                 // Responde em audio se mandaram audio pra ela ou se ela
