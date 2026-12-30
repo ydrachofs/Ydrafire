@@ -113,26 +113,58 @@ export function findSticker(stickers, tag) {
 }
 
 // Catalogo pro prompt: so tag + descricao curta (nunca o arquivo).
+// Realismo (ideia do Claude, 2026-12-30): o CODIGO decide quando pode
+// haver figurinha; a IA so escolhe qual. "1 em cada 4" no prompt nao
+// funciona porque o modelo nao conta.
+const figState = new Map(); // chat -> { sem, ultimo, usos: [{tag, at}] }
+const SERIO = /(morr|faleceu|luto|hospital|doen[çc]|chorando|triste|ansiedade|demiti|terminei|briga|socorro|me matar|suicid)/i;
+export function offerStickers(chatJid, stickers, { texto = "", recebeuFig = false } = {}) {
+  const all = (stickers || []).filter((s) => s.desc);
+  if (!all.length || !chatJid) return [];
+  if (SERIO.test(texto)) return [];
+  const st = figState.get(chatJid) || { sem: 99, ultimo: 0, usos: [] };
+  figState.set(chatJid, st);
+  const agora = Date.now();
+  const cooldown = recebeuFig ? 45_000 : 120_000;
+  if (agora - st.ultimo < cooldown) return [];
+  if (!recebeuFig && st.sem < 3) return [];
+  if (Math.random() > (recebeuFig ? 0.5 : 0.4)) return [];
+  const recentes = new Set(st.usos.filter((u) => agora - u.at < 2 * 3600_000).map((u) => u.tags?.[0] || u.tag));
+  const livres = all.filter((s) => !recentes.has(s.tags[0]));
+  const oferta = (livres.length ? livres : all).sort(() => Math.random() - 0.5).slice(0, 6);
+  st.oferta = new Set(oferta.map((s) => s.tags[0]));
+  return oferta;
+}
+export function noteStickerReply(chatJid, sticker) {
+  if (!chatJid) return;
+  const st = figState.get(chatJid) || { sem: 99, ultimo: 0, usos: [] };
+  if (sticker) {
+    st.sem = 0; st.ultimo = Date.now();
+    st.usos = [...st.usos.slice(-20), { tag: sticker.tags[0], at: Date.now() }];
+  } else st.sem += 1;
+  figState.set(chatJid, st);
+}
 export function stickerCatalogPrompt(stickers) {
-  if (!stickers?.some((s) => s.desc)) return "";
-  const lines = stickers
-    .filter((s) => s.desc)
-    .slice(0, 60)
-    .map((s) => `- [fig:${s.tags[0]}] ${s.desc || s.tags.join(", ")} (situacoes: ${s.tags.join(", ")})`);
+  if (!stickers?.length) return "";
+  const lines = stickers.map((s) => `- [fig:${s.tags[0]}] ${s.desc} (situacoes: ${s.tags.join(", ")})`);
   return [
     "",
-    "FIGURINHAS: voce tem figurinhas suas pra mandar no zap, que nem gente. Quando a situacao combinar MUITO com uma delas (reacao, zoeira, carinho, ciume...), termine sua resposta com o marcador dela, ex.: \"kkkkk para [fig:risada]\". No maximo 1 figurinha por resposta e nem toda resposta — so quando fizer sentido de verdade, umas 1 em cada 4. Nunca invente marcador fora da lista, nunca explique o marcador. Voce SABE o que cada figurinha sua mostra (a descricao da lista): se perguntarem o que voce mandou ou o que esta escrito nela, responda pela descricao, sem inventar outra coisa.",
+    "FIGURINHAS: as opcoes abaixo sao as UNICAS que voce pode mandar agora. Se uma combinar MUITO com a emocao da sua resposta, termine com o marcador dela, ex.: \"kkkkk para [fig:risada]\". O normal e NAO mandar. A figurinha tem que expressar a MESMA emocao do seu texto (depois de carinho, nada de bronca/apaga). Na duvida, nao use. Nunca em assunto serio. Se a mensagem for so risada ou figurinha, pode responder so com o marcador, sem texto. Nunca invente marcador fora da lista nem explique o marcador. Voce SABE o que cada figurinha sua mostra (a descricao): se perguntarem o que mandou ou o que esta escrito, responda pela descricao, sem inventar.",
     ...lines,
   ].join("\n");
 }
 
 // Tira [fig:tag] da resposta e devolve { text, sticker }.
-export function extractStickerMarker(answer, stickers) {
+export function extractStickerMarker(answer, stickers, chatJid = "") {
   const text = String(answer || "");
   const m = text.match(/\[fig:([a-z0-9-]+)\]/i);
   if (!m) return { text: text.trim(), sticker: null };
   const clean = text.replace(/\[fig:[a-z0-9-]+\]/gi, "").replace(/\s{2,}/g, " ").trim();
-  return { text: clean, sticker: findSticker(stickers, m[1]) };
+  const sticker = findSticker(stickers, m[1]);
+  // So vale figurinha que estava na oferta deste chat (fora = descarta).
+  const oferta = chatJid ? figState.get(chatJid)?.oferta : null;
+  if (oferta && sticker && !oferta.has(sticker.tags[0])) return { text: clean, sticker: null };
+  return { text: clean, sticker };
 }
 
 // Cooldown por chat: nao vira spam de figurinha.

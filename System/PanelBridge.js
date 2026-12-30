@@ -8,7 +8,7 @@ import fs from "fs";
 import path from "path";
 import { personaById } from "./Personas.js";
 import { applyMessageEmotions, emotionPrompt } from "./Emotions.js";
-import { listStickers, stickerCatalogPrompt } from "./Stickers.js";
+import { listStickers, stickerCatalogPrompt, offerStickers } from "./Stickers.js";
 import { audioPromptHint } from "./Voice.js";
 
 const dataFile = (name) =>
@@ -294,7 +294,13 @@ export async function askSlot(slot, prompt, persona = "", opts = {}) {
       sender: opts.senderId || opts.senderName || "",
     }).catch(() => null);
   }
-  const figCatalog = stickerCatalogPrompt(await listStickers().catch(() => []));
+  const figOffer = opts.chatJid
+    ? offerStickers(opts.chatJid, await listStickers().catch(() => []), {
+        texto: prompt,
+        recebeuFig: String(prompt || "").startsWith("[mandei uma figurinha"),
+      })
+    : [];
+  const figCatalog = stickerCatalogPrompt(figOffer);
   const system = slotPersona(slot, persona, {
     isOwner: !!opts.isOwner,
     senderName: opts.senderName || "",

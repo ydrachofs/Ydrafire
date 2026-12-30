@@ -15,7 +15,7 @@ import {
 } from "../System/PanelBridge.js";
 import { personaById, resolvePersonaChoice, formatPersonaList } from "../System/Personas.js";
 import { currentEmotions, resetEmotions, formatEmotions, formatEmotionsSummary } from "../System/Emotions.js";
-import { listStickers, addSticker, removeSticker, describeSticker, redescribeMissing, extractStickerMarker, stickerBuffer, stickerCooldownOk, slugTag } from "../System/Stickers.js";
+import { listStickers, addSticker, removeSticker, describeSticker, redescribeMissing, extractStickerMarker, stickerBuffer, stickerCooldownOk, slugTag, noteStickerReply } from "../System/Stickers.js";
 
 export default {
   name: "muse",
@@ -162,15 +162,19 @@ export default {
           slotId: inputCMD,
           chatJid: m.from,
         });
-        const { text: cleanAnswer, sticker } = extractStickerMarker(answer, await listStickers().catch(() => []));
+        const { text: cleanAnswer, sticker } = extractStickerMarker(answer, await listStickers().catch(() => []), m.from);
         if (answer) {
           rememberSlotTurn(histKey, "user", `[${m.pushName || "alguem"}]: ${raw}`);
           rememberSlotTurn(histKey, "assistant", (cleanAnswer || answer) + (sticker ? ` [mandei a figurinha: ${sticker.desc || sticker.tags.join(", ")}]` : ""));
         }
         await m.reply(cleanAnswer || "🤔 A IA respondeu vazio, tenta de novo.");
-        if (sticker && stickerCooldownOk(m.from)) {
+        noteStickerReply(m.from, sticker && stickerCooldownOk(m.from) ? sticker : null);
+        if (sticker) {
           const buf = await stickerBuffer(sticker).catch(() => null);
-          if (buf) await Apex.sendMessage(m.from, { sticker: buf }).catch(() => {});
+          if (buf) {
+            await new Promise((r) => setTimeout(r, 1200 + Math.random() * 1800));
+            await Apex.sendMessage(m.from, { sticker: buf }).catch(() => {});
+          }
         }
       } catch (e) {
         await m.reply(`❌ ${slot.name}: ${e.message}`);

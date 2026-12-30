@@ -24,7 +24,7 @@ import {
 } from "./System/RateLimit.js";
 import { classifyBotMessage } from "./System/Antibot.js";
 import { scanMessageForLinks } from "./System/Antilink.js";
-import { listStickers, extractStickerMarker, stickerBuffer, stickerCooldownOk, describeSticker, addSticker } from "./System/Stickers.js";
+import { listStickers, extractStickerMarker, stickerBuffer, stickerCooldownOk, describeSticker, addSticker, noteStickerReply } from "./System/Stickers.js";
 import { transcribeAudio, speakPersona, extractAudioMarker } from "./System/Voice.js";
 import { personaById } from "./System/Personas.js";
 import { parseInteractiveReply, INTERACTIVE_RESPONSE_TYPES } from "./System/InteractiveMenu.js";
@@ -711,7 +711,7 @@ export default async (Apex, m, commands, chatUpdate) => {
                 chatJid: m.from,
               });
               if (answer) {
-                const { text: noFig, sticker } = extractStickerMarker(answer, await listStickers().catch(() => []));
+                const { text: noFig, sticker } = extractStickerMarker(answer, await listStickers().catch(() => []), m.from);
                 const { text: cleanAnswer, wantsAudio } = extractAudioMarker(noFig);
                 rememberSlotTurn(histKey, "user", `[${m.pushName || "alguem"}]: ${heard}`);
                 rememberSlotTurn(histKey, "assistant", (cleanAnswer || answer) + (sticker ? ` [mandei a figurinha: ${sticker.desc || sticker.tags.join(", ")}]` : ""));
@@ -732,9 +732,13 @@ export default async (Apex, m, commands, chatUpdate) => {
                   }
                 }
                 if (cleanAnswer && !sentVoice) await m.reply(cleanAnswer);
-                if (sticker && stickerCooldownOk(m.from)) {
+                noteStickerReply(m.from, sticker && stickerCooldownOk(m.from) ? sticker : null);
+                if (sticker) {
                   const buf = await stickerBuffer(sticker).catch(() => null);
-                  if (buf) await Apex.sendMessage(m.from, { sticker: buf }).catch(() => {});
+                  if (buf) {
+                    await new Promise((r) => setTimeout(r, 1200 + Math.random() * 1800));
+                    await Apex.sendMessage(m.from, { sticker: buf }).catch(() => {});
+                  }
                 }
               }
             } catch (e) {
