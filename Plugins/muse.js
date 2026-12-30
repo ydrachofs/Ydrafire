@@ -17,6 +17,7 @@ import {
 import { personaById, resolvePersonaChoice, formatPersonaList } from "../System/Personas.js";
 import { currentEmotions, resetEmotions, formatEmotions, formatEmotionsSummary } from "../System/Emotions.js";
 import { listStickers, addSticker, removeSticker, describeSticker, redescribeMissing, extractStickerMarker, stickerBuffer, stickerCooldownOk, slugTag, noteStickerReply } from "../System/Stickers.js";
+import { humanWait } from "../System/Bypass.js";
 
 export default {
   name: "muse",
@@ -53,7 +54,7 @@ export default {
       });
       return m.reply(inputCMD === "by"
         ? estado
-          ? "🕵️ *Bypass ligado*: ela demora mais pra responder e fica 'digitando…' que nem gente, pra antibot não detectar a IA. Desligar: */by off*"
+          ? "🕵️ *Bypass ligado*: ela demora mais pra responder e fica 'digitando…' que nem gente, e o /menu vira só texto (sem botão/lista), pra antibot não detectar. Desligar: */by off*"
           : "🕵️ Bypass desligado: respostas no ritmo normal."
         : estado
           ? "🎴 *Pecfig ligado*: manda as figurinhas aqui no privado do bot, uma por uma ou várias — ela classifica, organiza na biblioteca e reage a cada uma. Desligar: */pecfig off*"
@@ -204,6 +205,7 @@ export default {
           rememberPerson(inputCMD, m.sender, m.pushName, raw, cleanAnswer || answer);
           rememberSlotTurn(histKey, "assistant", (cleanAnswer || answer) + (sticker ? ` [mandei a figurinha: ${sticker.desc || sticker.tags.join(", ")}]` : ""));
         }
+        if (slot.bypass && cleanAnswer) await humanWait(Apex, m.from, cleanAnswer, "composing");
         await m.reply(cleanAnswer || "🤔 A IA respondeu vazio, tenta de novo.");
         noteStickerReply(m.from, sticker && stickerCooldownOk(m.from) ? sticker : null);
         if (sticker) {

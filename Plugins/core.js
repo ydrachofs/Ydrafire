@@ -12,6 +12,7 @@ import {
   buildCommandSections,
 } from "../System/InteractiveMenu.js";
 import { makeBaseZip } from "../System/BaseZip.js";
+import { panelConfig } from "../System/PanelBridge.js";
 // Velocidade do /menu: lista de comandos e video em cache na memoria.
 // Antes: reimportava todos os plugins e baixava o video da URL a cada /menu.
 let menuCache = null; // { formattedCommands, totalCmds, at }
@@ -419,6 +420,11 @@ export default {
         ].join("\n");
 
         const sendTextMenu = async () => {
+          if (bypassOn) {
+            // Bypass: texto puro, sem video/gif nem interativo.
+            await Apex.sendMessage(m.from, { text: helpText }, { quoted: m });
+            return;
+          }
           try {
             // So usa video ja em cache: baixar aqui segurava o menu
             // (timeout de 15s + upload). Sem cache, texto na hora e
@@ -443,9 +449,15 @@ export default {
           }
         };
 
-        // /menutexto (ou MENU_INTERACTIVE=off): menu classico.
+        // /menutexto, MENU_INTERACTIVE=off ou /by ligado: menu so
+        // texto. Botao/lista interativa e assinatura classica de bot
+        // que antibot detecta facil — com bypass, nada interativo.
+        const bypassOn = Object.values(
+          (await panelConfig().catch(() => ({ slots: {} }))).slots || {},
+        ).some((slot) => slot.bypass);
         const interactiveOff =
           inputCMD === "menutexto" ||
+          bypassOn ||
           String(process.env.MENU_INTERACTIVE || "").toLowerCase() === "off";
 
         if (inputCMD === "menucat" && !interactiveOff) {

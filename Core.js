@@ -29,6 +29,7 @@ import { transcribeAudio, speakPersona, extractAudioMarker } from "./System/Voic
 import { personaById } from "./System/Personas.js";
 import { parseInteractiveReply, INTERACTIVE_RESPONSE_TYPES } from "./System/InteractiveMenu.js";
 import { scheduleReply } from "./System/ReplyDelay.js";
+import { humanWait } from "./System/Bypass.js";
 import {
   panelConfig,
   askSlot,
@@ -717,6 +718,7 @@ export default async (Apex, m, commands, chatUpdate) => {
                 // pediu com [audio]; voz propria da persona.
                 let sentVoice = false;
                 if ((isVoiceNote || wantsAudio) && cleanAnswer) {
+                  if (slot.bypass) await humanWait(Apex, m.from, cleanAnswer, "recording");
                   const voice = await speakPersona(slot, personaById(slot.personaId), cleanAnswer).catch(() => null);
                   if (voice?.buffer) {
                     try {
@@ -728,12 +730,8 @@ export default async (Apex, m, commands, chatUpdate) => {
                     }
                   }
                 }
-                if (slot.bypass && cleanAnswer) {
-                  // /by: que nem gente — digitando um tempo proporcional
-                  // ao tamanho da resposta antes de enviar.
-                  await Apex.sendPresenceUpdate(isVoiceNote ? "recording" : "composing", m.from).catch(() => {});
-                  const espera = Math.min(12000, 3000 + cleanAnswer.length * 45 + Math.random() * 3000);
-                  await new Promise((r) => setTimeout(r, espera));
+                if (slot.bypass && cleanAnswer && !sentVoice) {
+                  await humanWait(Apex, m.from, cleanAnswer, "composing");
                 }
                 if (cleanAnswer && !sentVoice) await m.reply(cleanAnswer);
                 noteStickerReply(m.from, sticker && stickerCooldownOk(m.from) ? sticker : null);
