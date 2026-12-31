@@ -113,6 +113,7 @@ import core from "./Core.js";
 commands.prefix = global.prefa;
 import qrcode from "qrcode";
 import qrcodeTerminal from "qrcode-terminal";
+import { renderMiniQr } from "./System/QrConsole.js";
 import {
   getPluginURLs,
   checkAntidelete,
@@ -675,6 +676,8 @@ const connectApex = async (trigger) => {
         } catch {}
       }
       QR_GENERATE = "invalid";
+      // Conectou: apaga o qr.png para nao sobrar QR velho na raiz.
+      fs.promises.unlink(path.join(__dirname, "qr.png")).catch(() => {});
       // Pre-sobe a imagem do header do /menu em background, para o
       // primeiro menu nao esperar o upload de ~2,7MB.
       try {
@@ -713,7 +716,34 @@ const connectApex = async (trigger) => {
     if (qr) {
       QR_GENERATE = qr;
       status = "qr";
-      qrcodeTerminal.generate(qr, { small: true });
+      // Salva o QR como imagem na raiz (qr.png): em hospedagem com
+      // console pequeno (Enzonic) da pra baixar o arquivo e escanear,
+      // sem depender do desenho no terminal.
+      qrcode
+        .toFile(path.join(__dirname, "qr.png"), qr, {
+          width: 512,
+          margin: 2,
+        })
+        .then(() =>
+          console.log(
+            "[ A.P.E.X ] QR salvo em qr.png (raiz do bot) - baixe e escaneie se o console deformar o desenho.",
+          ),
+        )
+        .catch((err) =>
+          console.error("[ A.P.E.X ] Falha ao salvar qr.png:", err.message),
+        );
+      // Terminal: versao miniaturizada (2x2 modulos por caractere,
+      // metade da largura do qrcode-terminal small, que quebrava e
+      // corrompia o QR em console estreito). Nivel L = menos modulos.
+      try {
+        console.log(
+          renderMiniQr(
+            qrcode.create(qr, { errorCorrectionLevel: "L" }).modules,
+          ),
+        );
+      } catch {
+        qrcodeTerminal.generate(qr, { small: true });
+      }
       // Login sem QR (PAIR_NUMBER no .env): pede o codigo de pareamento
       // uma vez por socket e mostra no terminal. WhatsApp > Aparelhos
       // conectados > Conectar com numero de telefone.

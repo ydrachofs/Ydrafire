@@ -14,6 +14,7 @@ ExtraPlugins
 ExtraPlugins_
 apex.log
 apex.pid
+qr.png
 CONTEXT.md
 
 .env
