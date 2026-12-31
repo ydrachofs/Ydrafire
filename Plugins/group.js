@@ -19,6 +19,15 @@ import {
   setAntiporn,
   checkAntiporn,
   delAntiporn,
+  setGameMode,
+  checkGameMode,
+  delGameMode,
+  setConv,
+  checkConv,
+  delConv,
+  setAntigifu,
+  checkAntigifu,
+  delAntigifu,
   setInfinito,
   checkInfinito,
   delInfinito,
@@ -31,6 +40,7 @@ import {
   checkMod,
 } from "../System/Database_Core.js";
 import { parseDmAction } from "../System/DmOnly.js";
+import { parseToggleAction } from "../System/GameMode.js";
 import { parseAntipornAction, pickVisionSlot } from "../System/Antiporn.js";
 import { panelConfig } from "../System/PanelBridge.js";
 import {
@@ -49,6 +59,9 @@ const mergedCommands = [
   "antibot",
   "dm",
   "antiporn",
+  "game",
+  "conv",
+  "antgifu",
   "infinito",
   "welcome",
   "del",
@@ -87,6 +100,9 @@ export default {
     "antibot",
     "dm",
     "antiporn",
+    "game",
+    "conv",
+    "antgifu",
     "infinito",
     "welcome",
     "group",
@@ -138,6 +154,46 @@ export default {
       const mapped = global.lidToJidMap?.get(jid);
       if (mapped && (mapped === botNumber || mapped === botLid)) return true;
       return false;
+    };
+    // /game, /conv e /antgifu: mesmo padrao liga/desliga/status por
+    // grupo, so adm do grupo/dono/mod (isAdmin ja inclui o dono).
+    const toggleGroupMode = async ({ cmd, emoji, check, set, del, privado, statusTxt, ligadoTxt, desligadoTxt }) => {
+      if (!m.isGroup) {
+        if (!isCreator && !modcheck) {
+          await doReact("❌");
+          return m.reply(`🔒 Só o dono usa esse comando.`);
+        }
+        await doReact(emoji);
+        return m.reply(privado);
+      }
+      if (!isAdmin && !modcheck) {
+        await doReact("❌");
+        return m.reply(`*You* must be *Admin* in order to use this Command!`);
+      }
+      const status = await check(m.from);
+      const action = parseToggleAction(args[0]);
+      if (action === "status" || action === "invalid") {
+        await doReact(emoji);
+        return m.reply(`${statusTxt(status)}\n\nUso: ${prefix}${cmd} on/off/status (sem argumento alterna)`);
+      }
+      const ligar = action === "on" || (action === "toggle" && !status);
+      if (ligar) {
+        if (status && action === "on") {
+          await doReact("❌");
+          return m.reply(`${emoji} Já está *ligado* aqui !`);
+        }
+        await doReact(emoji);
+        await set(m.from);
+        await m.reply(ligadoTxt);
+      } else {
+        if (!status && action === "off") {
+          await doReact("❌");
+          return m.reply(`${emoji} Já está *desligado* aqui !`);
+        }
+        await doReact("✅");
+        await del(m.from);
+        await m.reply(desligadoTxt);
+      }
     };
     switch (inputCMD) {
       case "admins":
@@ -1056,6 +1112,60 @@ export default {
           await delAntiporn(m.from);
           await m.reply(`✅ *Antiporn desligado* !`);
         }
+        break;
+      }
+
+      case "game": {
+        // /game: modo em que comando de membro comum e bloqueado em
+        // silencio, IA automatica nao responde membro e o menu so
+        // mostra administracao (extras /conv e /antgifu inclusos).
+        // Adm/dono/mod usam tudo normalmente.
+        await toggleGroupMode({
+          cmd: "game",
+          emoji: "🎮",
+          check: checkGameMode,
+          set: setGameMode,
+          del: delGameMode,
+          privado: `🎮 *Modo game (/game)* é por grupo: manda *${prefix}game on* dentro do grupo.\n\nLigado, comando de membro comum fica bloqueado, a IA não responde membro e o *${prefix}menu* só mostra as funções de administrador (com os extras *${prefix}conv* e *${prefix}antgifu*). Adm, dono e mod usam tudo normalmente.`,
+          statusTxt: (on) => `🎮 *Modo game:* ${on ? "*ligado* — só adm/dono/mod usam comandos aqui e o menu só mostra administração" : "*desligado* — todo mundo usa os comandos"}`,
+          ligadoTxt: `🎮 *Modo game ligado* !\n\nComando de membro comum agora é *bloqueado* em silêncio, a IA não responde membro e o *${prefix}menu* só mostra as funções de *administrador* (extras: *${prefix}conv* boas-vindas e *${prefix}antgifu* anti figurinha com som).\n\nAdm, dono e mod usam tudo normalmente.\nDesligar: *${prefix}game off*`,
+          desligadoTxt: `✅ *Modo game desligado* !\n\nTodo mundo volta a usar os comandos e o menu completo neste grupo.`,
+        });
+        break;
+      }
+
+      case "conv": {
+        // /conv: boas-vindas de quem entra, foto de perfil em cima
+        // + "Bem-vindo(a) ao grupo <nome>... olha as regras".
+        // Funciona sozinho ou como extra do /game.
+        await toggleGroupMode({
+          cmd: "conv",
+          emoji: "👋",
+          check: checkConv,
+          set: setConv,
+          del: delConv,
+          privado: `👋 *Conv (/conv)* é por grupo: manda *${prefix}conv on* dentro do grupo.\n\nLigado, quem entrar recebe a foto de perfil em cima com *Bem-vindo(a) ao grupo* e o aviso pra olhar as regras.`,
+          statusTxt: (on) => `👋 *Conv (boas-vindas):* ${on ? "*ligado* — quem entrar recebe foto de perfil + boas-vindas com as regras" : "*desligado*"}`,
+          ligadoTxt: `👋 *Conv ligado* !\n\nQuem entrar no grupo recebe a *foto de perfil* em cima com as boas-vindas e o aviso pra olhar as regras.\n\nDesligar: *${prefix}conv off*`,
+          desligadoTxt: `✅ *Conv desligado* !`,
+        });
+        break;
+      }
+
+      case "antgifu": {
+        // /antgifu: anti figurinha COM SOM (animada) de membro comum.
+        const semAdmin = isBotAdmin ? "" : `\n\n⚠️ O bot ainda *não é admin* aqui — sem admin ele não consegue apagar.`;
+        await toggleGroupMode({
+          cmd: "antgifu",
+          emoji: "🚫",
+          check: checkAntigifu,
+          set: setAntigifu,
+          del: delAntigifu,
+          privado: `🚫 *Antigifu (/antgifu)* é por grupo: manda *${prefix}antgifu on* dentro do grupo.\n\nLigado, *figurinha com som* (animada) de membro comum é apagada — figurinha normal e áudio normal não caem. Adm, dono e mod são isentos. Precisa do bot *admin*.`,
+          statusTxt: (on) => `🚫 *Antigifu (anti figurinha com som):* ${on ? "*ligado* — figurinha animada/com som de membro comum é apagada (figurinha normal e áudio normal não caem)" : "*desligado*"}${semAdmin}`,
+          ligadoTxt: `🚫 *Antigifu ligado* !\n\nFigurinha *com som* (animada) de membro comum será apagada — figurinha normal e áudio normal não caem. Adm, dono e mod são isentos.${semAdmin}\n\nDesligar: *${prefix}antgifu off*`,
+          desligadoTxt: `✅ *Antigifu desligado* !`,
+        });
         break;
       }
 

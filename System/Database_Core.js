@@ -568,6 +568,53 @@ async function delAntiporn(groupID) {
   _setGroup(groupID, { antiporn: false });
 }
 
+// Flags booleanas de grupo no mesmo padrao set/check/del acima:
+// /game (gameMode), /conv (conv) e /antgifu (antigifu).
+async function _setGroupFlag(groupID, field) {
+  const group = await groupData.findOne({ id: groupID });
+  if (!group) {
+    await groupData.create({ id: groupID, [field]: true });
+  } else if (!group[field]) {
+    await groupData.findOneAndUpdate(
+      { id: groupID },
+      { $set: { [field]: true } },
+    );
+  }
+  _setGroup(groupID, { [field]: true });
+}
+async function _checkGroupFlag(groupID, field) {
+  const cached = _getGroup(groupID);
+  if (cached?.[field] !== undefined) return cached[field];
+  const group = await groupData.findOne({ id: groupID });
+  if (!group) {
+    _setGroup(groupID, { [field]: false });
+    return false;
+  }
+  _setGroup(groupID, { [field]: group[field] ?? false });
+  return group[field] ?? false;
+}
+async function _delGroupFlag(groupID, field) {
+  const group = await groupData.findOne({ id: groupID });
+  if (!group) {
+    await groupData.create({ id: groupID, [field]: false });
+  } else if (group[field]) {
+    await groupData.findOneAndUpdate(
+      { id: groupID },
+      { $set: { [field]: false } },
+    );
+  }
+  _setGroup(groupID, { [field]: false });
+}
+const setGameMode = (groupID) => _setGroupFlag(groupID, "gameMode");
+const checkGameMode = (groupID) => _checkGroupFlag(groupID, "gameMode");
+const delGameMode = (groupID) => _delGroupFlag(groupID, "gameMode");
+const setConv = (groupID) => _setGroupFlag(groupID, "conv");
+const checkConv = (groupID) => _checkGroupFlag(groupID, "conv");
+const delConv = (groupID) => _delGroupFlag(groupID, "conv");
+const setAntigifu = (groupID) => _setGroupFlag(groupID, "antigifu");
+const checkAntigifu = (groupID) => _checkGroupFlag(groupID, "antigifu");
+const delAntigifu = (groupID) => _delGroupFlag(groupID, "antigifu");
+
 // SET MODO INFINITO (grupo fechado persistente, so admins enviam)
 async function setInfinito(groupID) {
   const group = await groupData.findOne({ id: groupID });
@@ -888,6 +935,15 @@ export {
   setAntiporn, // SET /ANTIPORN
   checkAntiporn, // CHECK /ANTIPORN STATUS
   delAntiporn, // DELETE /ANTIPORN
+  setGameMode, // SET /GAME
+  checkGameMode, // CHECK /GAME STATUS
+  delGameMode, // DELETE /GAME
+  setConv, // SET /CONV (boas-vindas)
+  checkConv, // CHECK /CONV STATUS
+  delConv, // DELETE /CONV
+  setAntigifu, // SET /ANTGIFU
+  checkAntigifu, // CHECK /ANTGIFU STATUS
+  delAntigifu, // DELETE /ANTGIFU
   setInfinito, // SET MODO INFINITO
   checkInfinito, // CHECK MODO INFINITO STATUS
   delInfinito, // DELETE MODO INFINITO

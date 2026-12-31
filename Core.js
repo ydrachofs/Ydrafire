@@ -17,6 +17,8 @@ import {
   checkAntibot,
   checkDmOnly,
   checkAntiporn,
+  checkGameMode,
+  checkAntigifu,
   checkGroupChatbot,
 } from "./System/Database_Core.js";
 import {
@@ -26,6 +28,8 @@ import {
 } from "./System/RateLimit.js";
 import { classifyBotMessage } from "./System/Antibot.js";
 import { shouldBlockDmOnly } from "./System/DmOnly.js";
+import { shouldBlockGameMode, shouldBlockGameAutoAi } from "./System/GameMode.js";
+import { antigifuKind, shouldDeleteAntigifu } from "./System/Antigifu.js";
 import {
   antipornMediaKind,
   shouldAnalyzeAntiporn,
@@ -97,6 +101,8 @@ const floodLimiter = new SlidingWindowLimiter({
 const antibotWarnedAt = new Map();
 // Antiporn: aviso generico no maximo 1x por minuto por grupo.
 const antipornWarnedAt = new Map();
+// Antigifu: aviso generico no maximo 1x por minuto por grupo.
+const antigifuWarnedAt = new Map();
 const prefix = global.prefa;
 
 // Velocidade: indice nome/alias -> comando, montado 1x (antes varria
@@ -360,6 +366,8 @@ export default async (Apex, m, commands, chatUpdate) => {
       isAntibotOn,
       isDmOnlyOn,
       isAntipornOn,
+      isGameModeOn,
+      isAntigifuOn,
       isPmChatbotOn,
       isGroupChatbotOn,
       botWorkMode,
@@ -372,6 +380,8 @@ export default async (Apex, m, commands, chatUpdate) => {
       m.isGroup ? checkAntibot(m.from) : false,
       m.isGroup ? checkDmOnly(m.from) : false,
       m.isGroup ? checkAntiporn(m.from) : false,
+      m.isGroup ? checkGameMode(m.from) : false,
+      m.isGroup ? checkAntigifu(m.from) : false,
       checkPmChatbot(),
       checkGroupChatbot(m.from),
       getBotMode(),
@@ -653,6 +663,75 @@ export default async (Apex, m, commands, chatUpdate) => {
       return;
     }
 
+    // /antgifu ligado no grupo: FIGURINHA COM SOM (animada) de
+    // membro comum e apagada para todos (adm/dono/mod isentos; sem
+    // bot admin nao apaga). Figurinha normal e audio normal nao
+    // caem. Moderacao: roda mesmo com /game ligado, e a mensagem
+    // apagada nao segue pra IA automatica.
+    {
+      const kind = antigifuKind(type, m.msg?.mimetype || "", m.msg || {});
+      if (
+        shouldDeleteAntigifu({
+          isGroup: m.isGroup,
+          antigifuOn: isAntigifuOn,
+          isBotAdmin,
+          isAdmin,
+          isCreator,
+          modcheck,
+          itsMe: itsMe || !!m.key?.fromMe,
+          kind,
+        })
+      ) {
+        if (!global.botDeletedMsgIds) global.botDeletedMsgIds = new Set();
+        global.botDeletedMsgIds.add(m.id);
+        setTimeout(() => global.botDeletedMsgIds?.delete(m.id), 300000);
+        const participantForms = [m.key?.participant, m.sender, m.key?.participantAlt, resolvedSender]
+          .filter((v, i, a) => v && a.indexOf(v) === i);
+        let deleted = false;
+        for (const participant of participantForms) {
+          try {
+            await Apex.sendMessage(from, { delete: { remoteJid: m.key?.remoteJid || m.from, fromMe: false, id: m.id, participant } });
+            deleted = true; break;
+          } catch {}
+        }
+        console.log(`[ A.P.E.X ] Antigifu: ${deleted ? "apagou" : "NAO conseguiu apagar"} ${kind} de ${m.sender}`);
+        if (deleted && Date.now() - (antigifuWarnedAt.get(m.from) || 0) > 60_000) {
+          antigifuWarnedAt.set(m.from, Date.now());
+          await Apex.sendMessage(from, {
+            text: `🚫 Figurinha com som removida (antgifu ligado neste grupo).`,
+          }).catch(() => {});
+        }
+        return;
+      }
+    }
+
+    // /game ligado no grupo: comando de membro comum e ignorado em
+    // silencio total (igual /dm); adm/dono/mod usam tudo, inclusive
+    // todas as funcoes de administrador. Conversa normal nao barra.
+    if (
+      shouldBlockGameMode({
+        isGroup: m.isGroup,
+        isCmd,
+        gameOn: isGameModeOn,
+        isAdmin,
+        isCreator,
+        modcheck,
+        itsMe: itsMe || !!m.key?.fromMe,
+      })
+    ) {
+      return;
+    }
+    // /game tambem cala a IA automatica pra membro comum (chatbot do
+    // grupo e /muse1//muse2 automatico); adm/dono/mod seguem normais.
+    const gameAutoBlocked = shouldBlockGameAutoAi({
+      isGroup: m.isGroup,
+      gameOn: isGameModeOn,
+      isAdmin,
+      isCreator,
+      modcheck,
+      itsMe: itsMe || !!m.key?.fromMe,
+    });
+
     // Limiter de comandos: excesso e ignorado em silencio (avisa 1x).
     if (isCmd && !isCreator && !modcheck) {
       const verdict = commandLimiter.hit(`${m.from}|${m.sender}`);
@@ -791,7 +870,7 @@ export default async (Apex, m, commands, chatUpdate) => {
         Object.values((await panelConfig().catch(() => ({ slots: {} }))).slots || {}).some(
           (slot) => slot.autoChats?.includes(m.from) && slot.apiKey,
         );
-      if (isGroupChatbotOn == true && isBotMentioned && !autoSlotOn) {
+      if (isGroupChatbotOn == true && isBotMentioned && !autoSlotOn && !gameAutoBlocked) {
         try {
           await Apex.sendPresenceUpdate('composing', m.from);
           const txtChatbot = await fetchGeminiReply(budy);
@@ -829,6 +908,7 @@ export default async (Apex, m, commands, chatUpdate) => {
     if (
       !isCmd &&
       !icmd &&
+      !gameAutoBlocked &&
       (budy || isVoiceNote || isStickerMsg) &&
       !itsMe &&
       !/^[!.#]/.test(budy.trim())
@@ -1033,6 +1113,7 @@ export default async (Apex, m, commands, chatUpdate) => {
       modcheck,
       isCreator,
       isPrimaryOwner,
+      gameModeOn: isGameModeOn,
       quoted,
       isintegrated,
       groupName,

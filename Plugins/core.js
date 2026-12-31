@@ -12,6 +12,7 @@ import {
   buildCommandSections,
 } from "../System/InteractiveMenu.js";
 import { makeBaseZip } from "../System/BaseZip.js";
+import { filterMenuForGameMode, isGameAdminMenuFile } from "../System/GameMode.js";
 import { panelConfig } from "../System/PanelBridge.js";
 // Velocidade do /menu: lista de comandos e video em cache na memoria.
 // Antes: reimportava todos os plugins e baixava o video da URL a cada /menu.
@@ -103,6 +104,7 @@ export default {
       args,
       isCreator,
       isintegrated,
+      gameModeOn,
     },
   ) => {
     const pic = getBotPic();
@@ -396,11 +398,22 @@ export default {
         }
 
         // Categorias p/ menu interativo (lista clicavel).
-        const categories = (allCommands || []).map(([file, ...commands]) => {
+        let categories = (allCommands || []).map(([file, ...commands]) => {
           const name = file.replace(".js", "");
           const meta = categoryIcons[name] || { icon: "📌", label: name.toUpperCase() };
           return { file: name, icon: meta.icon, label: meta.label, commands };
         });
+
+        // /game ligado neste grupo: menu (texto e interativo) so
+        // mostra administracao (group + moderator, com /conv e
+        // /antgifu); o resto some do menu.
+        const gameOn = !!gameModeOn && !!m.isGroup;
+        if (gameOn) {
+          const visible = filterMenuForGameMode(allCommands || [], true);
+          categories = filterMenuForGameMode(categories, true);
+          totalCmds = visible.reduce((acc, arr) => acc + arr.length - 1, 0);
+          formattedCommands = formatCommands(visible);
+        }
 
         var helpText = [
           `ᴋᴏɴɴɪᴄʜɪᴡᴀ *${pushName}* ꜱᴇɴᴘᴀɪ 👋`,
@@ -459,6 +472,16 @@ export default {
           inputCMD === "menutexto" ||
           bypassOn ||
           String(process.env.MENU_INTERACTIVE || "").toLowerCase() === "off";
+
+        if (inputCMD === "menucat" && gameOn && !isGameAdminMenuFile(args[0])) {
+          // Clique antigo em categoria escondida pelo /game.
+          await Apex.sendMessage(
+            m.from,
+            { text: `🎮 Modo game ligado: essa categoria não aparece aqui. Use *${prefix}menu*.` },
+            { quoted: m },
+          );
+          break;
+        }
 
         if (inputCMD === "menucat" && !interactiveOff) {
           // Segundo nivel: comandos da categoria clicada.
