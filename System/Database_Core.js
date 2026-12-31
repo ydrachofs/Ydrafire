@@ -484,6 +484,48 @@ async function delAntibot(groupID) {
   _setGroup(groupID, { antibot: false });
 }
 
+// SET /DM (modo so adm: comando de membro comum e ignorado)
+async function setDmOnly(groupID) {
+  const group = await groupData.findOne({ id: groupID });
+  if (!group) {
+    await groupData.create({ id: groupID, dmOnly: true });
+  } else if (!group.dmOnly) {
+    await groupData.findOneAndUpdate(
+      { id: groupID },
+      { $set: { dmOnly: true } },
+    );
+  }
+  _setGroup(groupID, { dmOnly: true });
+}
+
+// CHECK /DM STATUS
+async function checkDmOnly(groupID) {
+  const cached = _getGroup(groupID);
+  if (cached?.dmOnly !== undefined) return cached.dmOnly;
+
+  const group = await groupData.findOne({ id: groupID });
+  if (!group) {
+    _setGroup(groupID, { dmOnly: false });
+    return false;
+  }
+  _setGroup(groupID, { dmOnly: group.dmOnly ?? false });
+  return group.dmOnly ?? false;
+}
+
+// DELETE /DM
+async function delDmOnly(groupID) {
+  const group = await groupData.findOne({ id: groupID });
+  if (!group) {
+    await groupData.create({ id: groupID, dmOnly: false });
+  } else if (group.dmOnly) {
+    await groupData.findOneAndUpdate(
+      { id: groupID },
+      { $set: { dmOnly: false } },
+    );
+  }
+  _setGroup(groupID, { dmOnly: false });
+}
+
 // SET MODO INFINITO (grupo fechado persistente, so admins enviam)
 async function setInfinito(groupID) {
   const group = await groupData.findOne({ id: groupID });
@@ -798,6 +840,9 @@ export {
   setAntibot, // SET ANTIBOT
   checkAntibot, // CHECK ANTIBOT STATUS
   delAntibot, // DELETE ANTIBOT
+  setDmOnly, // SET /DM (SO ADM)
+  checkDmOnly, // CHECK /DM STATUS
+  delDmOnly, // DELETE /DM
   setInfinito, // SET MODO INFINITO
   checkInfinito, // CHECK MODO INFINITO STATUS
   delInfinito, // DELETE MODO INFINITO

@@ -15,6 +15,7 @@ import {
   checkAntilink,
   checkAntispam,
   checkAntibot,
+  checkDmOnly,
   checkGroupChatbot,
 } from "./System/Database_Core.js";
 import {
@@ -23,6 +24,7 @@ import {
   envEnabled,
 } from "./System/RateLimit.js";
 import { classifyBotMessage } from "./System/Antibot.js";
+import { shouldBlockDmOnly } from "./System/DmOnly.js";
 import { scanMessageForLinks } from "./System/Antilink.js";
 import { listStickers, extractStickerMarker, stickerBuffer, stickerCooldownOk, describeSticker, addSticker, noteStickerReply } from "./System/Stickers.js";
 import { transcribeAudio, speakPersona, extractAudioMarker } from "./System/Voice.js";
@@ -328,6 +330,7 @@ export default async (Apex, m, commands, chatUpdate) => {
       isAntilinkOn,
       isAntispamOn,
       isAntibotOn,
+      isDmOnlyOn,
       isPmChatbotOn,
       isGroupChatbotOn,
       botWorkMode,
@@ -338,6 +341,7 @@ export default async (Apex, m, commands, chatUpdate) => {
       checkAntilink(m.from),
       m.isGroup ? checkAntispam(m.from) : false,
       m.isGroup ? checkAntibot(m.from) : false,
+      m.isGroup ? checkDmOnly(m.from) : false,
       checkPmChatbot(),
       checkGroupChatbot(m.from),
       getBotMode(),
@@ -467,6 +471,25 @@ export default async (Apex, m, commands, chatUpdate) => {
         }
         return;
       }
+    }
+
+    // /dm ligado no grupo: comando de membro comum e ignorado em
+    // silencio total (sem resposta, sem reacao, sem aviso do limiter),
+    // igual comando invalido. Adm do grupo, dono e mod usam normal.
+    // Fica depois do antibot (bot rival continua sendo apagado) e
+    // antes do limiter (que avisaria e quebraria o silencio).
+    if (
+      shouldBlockDmOnly({
+        isGroup: m.isGroup,
+        isCmd,
+        dmOnlyOn: isDmOnlyOn,
+        isAdmin,
+        isCreator,
+        modcheck,
+        itsMe: itsMe || !!m.key?.fromMe,
+      })
+    ) {
+      return;
     }
 
     // Limiter de comandos: excesso e ignorado em silencio (avisa 1x).

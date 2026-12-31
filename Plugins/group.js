@@ -13,6 +13,9 @@ import {
   setAntibot,
   checkAntibot,
   delAntibot,
+  setDmOnly,
+  checkDmOnly,
+  delDmOnly,
   setInfinito,
   checkInfinito,
   delInfinito,
@@ -24,6 +27,7 @@ import {
   delAntidelete,
   checkMod,
 } from "../System/Database_Core.js";
+import { parseDmAction } from "../System/DmOnly.js";
 import {
   resolveGroupParticipant,
   removeFromGroup,
@@ -38,6 +42,7 @@ const mergedCommands = [
   "antilink",
   "antispam",
   "antibot",
+  "dm",
   "infinito",
   "welcome",
   "del",
@@ -74,6 +79,7 @@ export default {
     "antilink",
     "antispam",
     "antibot",
+    "dm",
     "infinito",
     "welcome",
     "group",
@@ -111,6 +117,8 @@ export default {
       isBotAdmin,
       groupAdmin,
       isAdmin,
+      isCreator,
+      modcheck,
     },
   ) => {
     const messageSender = m.sender;
@@ -930,6 +938,58 @@ export default {
           await doReact("❔");
           return m.reply(
             `*Antibot:* ${antibotStatus ? "ligado" : "desligado"}\n\nUso: ${prefix}antibot on/off`,
+          );
+        }
+        break;
+      }
+
+      case "dm": {
+        // /dm: modo so adm. Ligado, comando de membro comum e
+        // ignorado em silencio (gate no Core.js); adm do grupo,
+        // dono e mod usam normalmente. Sem argumento alterna,
+        // igual /by. Nao precisa do bot ser admin (nada e apagado).
+        if (!m.isGroup) {
+          if (!isCreator && !modcheck) {
+            await doReact("❌");
+            return m.reply(`🔒 Só o dono usa esse comando.`);
+          }
+          await doReact("👑");
+          return m.reply(
+            `👑 *Modo só adm (/dm)* é por grupo: manda *${prefix}dm on* dentro do grupo que tu quer travar.\n\nLigado, só adm do grupo, dono e mod usam os comandos — membro comum é ignorado em silêncio.`,
+          );
+        }
+        if (!isAdmin && !modcheck) {
+          await doReact("❌");
+          return m.reply(`*You* must be *Admin* in order to use this Command!`);
+        }
+        const dmStatus = await checkDmOnly(m.from);
+        const dmAction = parseDmAction(args[0]);
+        if (dmAction === "status" || dmAction === "invalid") {
+          await doReact("👑");
+          return m.reply(
+            `👑 *Modo só adm:* ${dmStatus ? "*ligado* — só adm/dono/mod usam os comandos aqui" : "*desligado* — todo mundo usa os comandos"}\n\nUso: ${prefix}dm on/off/status (sem argumento alterna)`,
+          );
+        }
+        const dmLigar = dmAction === "on" || (dmAction === "toggle" && !dmStatus);
+        if (dmLigar) {
+          if (dmStatus && dmAction === "on") {
+            await doReact("❌");
+            return m.reply(`👑 *Modo só adm* já está *ligado* !`);
+          }
+          await doReact("👑");
+          await setDmOnly(m.from);
+          await m.reply(
+            `👑 *Modo só adm ligado* !\n\nAgora só *adm do grupo, dono e mod* usam as funções do bot aqui. Comando de membro comum vai ser ignorado em silêncio.\n\nDesligar: *${prefix}dm off*`,
+          );
+        } else {
+          if (!dmStatus && dmAction === "off") {
+            await doReact("❌");
+            return m.reply(`👑 *Modo só adm* já está *desligado* !`);
+          }
+          await doReact("✅");
+          await delDmOnly(m.from);
+          await m.reply(
+            `✅ *Modo só adm desligado* !\n\nTodo mundo volta a usar os comandos do bot neste grupo.`,
           );
         }
         break;
