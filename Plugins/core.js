@@ -44,8 +44,8 @@ function getBotPic() {
   return botPicCache;
 }
 
-// Voz da Yuna no menu: audio de boas-vindas (Assets/yuna.mp3, decodificado
-// do .b64 pelo start.sh). Cooldown por chat pra nao repetir toda hora.
+// Voz da Yuna no menu: audio de abertura com voz clonada (Assets/yuna.ogg,
+// decodificado do .b64 pelo start.sh). Cooldown 5min por chat.
 let yunaVoiceCache;
 const yunaVoiceAt = new Map();
 async function sendYunaVoice(Apex, jid) {
