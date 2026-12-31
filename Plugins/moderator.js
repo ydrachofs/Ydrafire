@@ -21,12 +21,23 @@ import {
 
 import { userData, groupData } from "../System/LocalDB.js";
 import {
+  addExtraOwner,
+  removeExtraOwner,
+  normalizeOwnerId,
+  PRIMARY_OWNER,
+} from "../System/Owners.js";
+import {
   resolveGroupParticipant,
   removeFromGroup,
   normalizeJid,
 } from "../System/GroupParticipant.js";
 
 const mergedCommands = [
+  "addoslt",
+  "addowner",
+  "deloslt",
+  "delowner",
+  "oslt",
   "addmod",
   "setmod",
   "delmod",
@@ -61,6 +72,9 @@ export default {
   name: "moderators",
   alias: [...mergedCommands],
   uniquecommands: [
+    "addoslt",
+    "deloslt",
+    "oslt",
     "addmod",
     "delmod",
     "mods",
@@ -84,6 +98,7 @@ export default {
       text,
       mods,
       isCreator,
+      isPrimaryOwner,
       banData,
       prefix,
       db,
@@ -115,12 +130,84 @@ export default {
       inputCMD !== "mods" &&
       inputCMD !== "modlist" &&
       inputCMD !== "owners" &&
-      inputCMD !== "owner"
+      inputCMD !== "owner" &&
+      inputCMD !== "addoslt" &&
+      inputCMD !== "addowner" &&
+      inputCMD !== "deloslt" &&
+      inputCMD !== "delowner" &&
+      inputCMD !== "oslt"
     ) {
       await doReact("❌");
       return m.reply("Sorry, only my *Mods* can use this command !");
     }
     switch (inputCMD) {
+      case "addoslt":
+      case "addowner":
+      case "deloslt":
+      case "delowner": {
+        const adding = inputCMD === "addoslt" || inputCMD === "addowner";
+        // So o Ikaro (dono principal) da/tira dono. Dono extra e mod nao.
+        if (!isPrimaryOwner) {
+          await doReact("❌");
+          return m.reply(
+            "🔒 Só o *dono principal* pode dar ou tirar dono do bot, mano.",
+          );
+        }
+        // Alvo: respondendo a mensagem, marcando @pessoa ou numero.
+        const targetRaw =
+          m.quoted?.sender || mentionByTag?.[0] || (text || "").replace(/[^0-9]/g, "");
+        const target = normalizeOwnerId(targetRaw);
+        if (!target) {
+          await doReact("❔");
+          return m.reply(
+            `Marca a pessoa, responde a mensagem dela ou manda o número: *${prefix}${adding ? "addoslt" : "deloslt"} @pessoa*`,
+          );
+        }
+        const mentionJid = String(targetRaw).includes("@")
+          ? String(targetRaw)
+          : target + (target.length > 13 ? "@lid" : "@s.whatsapp.net");
+        try {
+          const res = adding ? addExtraOwner(target) : removeExtraOwner(target);
+          await doReact(res.ok ? "✅" : "❌");
+          const msgs = {
+            added: `👑 Pronto! @${target} agora é *dono do bot* igual tu, já valendo sem reiniciar.`,
+            already: `@${target} já é dono do bot, mano.`,
+            removed: `👑 Tirei o dono de @${target}. Agora é membro comum de novo.`,
+            "not-found": `@${target} não é dono extra do bot, nada pra tirar.`,
+            primary: "😅 Esse é o *dono principal*, não dá pra tirar nem precisa dar de novo.",
+            invalid: "Não reconheci essa pessoa, mano. Marca ela ou manda o número certo.",
+          };
+          return Apex.sendMessage(
+            m.from,
+            { text: msgs[res.reason], mentions: [mentionJid] },
+            { quoted: m },
+          );
+        } catch (err) {
+          console.error("[ EXCEPTION ] addoslt/deloslt error:", err.message);
+          await doReact("❌");
+          return m.reply(`Deu erro aqui, mano: ${err.message}`);
+        }
+      }
+
+      case "oslt": {
+        await doReact("✅");
+        const ownerList = [...new Set(global.owner || [PRIMARY_OWNER])];
+        const mentions = ownerList.map(
+          (o) => o + (o.length > 13 ? "@lid" : "@s.whatsapp.net"),
+        );
+        const lines = ownerList.map(
+          (o) => `〄 @${o}${o === PRIMARY_OWNER ? " *(dono principal)*" : ""}`,
+        );
+        return Apex.sendMessage(
+          m.from,
+          {
+            text: `👑 *Donos do bot* 👑\n\n${lines.join("\n")}\n\nDar dono: *${prefix}addoslt @pessoa* · Tirar: *${prefix}deloslt @pessoa* (só o dono principal)`,
+            mentions,
+          },
+          { quoted: m },
+        );
+      }
+
       case "addmod":
       case "setmod": {
         if (!text && !m.quoted) {

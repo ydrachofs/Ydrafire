@@ -1,4 +1,5 @@
 import dotenv from "dotenv";
+import { PRIMARY_OWNER, loadExtraOwners } from "./System/Owners.js";
 import axios from "axios";
 // Timeout global: nenhuma chamada de API pode travar comando pra sempre
 axios.defaults.timeout = 30000;
@@ -31,9 +32,12 @@ global.pickKey = (keys) => {
 // mas nunca remove o Ikaro.
 global.ownerName = "A.P.E.X";
 global.creatorName = "A.P.E.X";
-const IKARO_LID = "174672746430610";
+const IKARO_LID = PRIMARY_OWNER;
+global.primaryOwner = IKARO_LID;
+// Donos extras: MODS do .env + quem o Ikaro deu dono com /addoslt
+// (data/owners.json, sincronizado pelo CloudSync).
 const extraOwners = parseKeys(process.env.MODS).map((v) => v.replace(/[^0-9]/g, "")).filter(Boolean);
-global.owner = [...new Set([IKARO_LID, ...extraOwners])];
+global.owner = [...new Set([IKARO_LID, ...extraOwners, ...loadExtraOwners()])];
 // Aceita JID, LID, numero com/sem DDI, com sufixo de aparelho (:12)
 global.isOwnerId = (id) => {
   const digits = String(id || "").split("@")[0].split(":")[0].replace(/[^0-9]/g, "");

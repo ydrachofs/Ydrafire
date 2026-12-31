@@ -245,6 +245,15 @@ export default async (Apex, m, commands, chatUpdate) => {
     const isCreator =
       ownerDigits.has(resolvedSender.replace(/[^0-9]/g, "")) ||
       ownerDigits.has(m.sender.replace(/[^0-9]/g, ""));
+    // Dono PRINCIPAL (so o Ikaro): unico que pode dar/tirar dono de
+    // outro (/addoslt, /deloslt). Dono extra/mod nao pode.
+    const isPrimaryOwner = [m.sender, resolvedSender, m.key?.participant]
+      .filter(Boolean)
+      .some(
+        (id) =>
+          String(id).split("@")[0].split(":")[0].replace(/[^0-9]/g, "") ===
+          global.primaryOwner,
+      );
     // Ikaro (dono) conta como admin em todos os comandos do bot,
     // mesmo sem ser admin do grupo. isBotAdmin continua separado.
     const isAdmin = isGroupAdmin || isCreator;
@@ -1023,6 +1032,7 @@ export default async (Apex, m, commands, chatUpdate) => {
       doReact,
       modcheck,
       isCreator,
+      isPrimaryOwner,
       quoted,
       isintegrated,
       groupName,
