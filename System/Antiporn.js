@@ -1,16 +1,24 @@
 // /antiporn: modo de grupo que analisa imagem, figurinha e video
 // (pela miniatura) com a IA de visao do slot configurado (/muse1 ou
 // /muse2, mesma chamada usada pra figurinha da persona) e apaga a
-// mensagem se for pornografia/nudez EXPLICITA com confianca alta.
-// Conservador de proposito: roupa de praia/academia, arte, beijo,
-// abraco e pele sem nudez explicita NAO apagam. Sem chave de IA,
-// sem bot admin, erro ou duvida = nao apaga nada (nunca chute).
+// mensagem se for pornografia/nudez EXPLICITA (confianca >= 0.75).
+// Roupa de praia/academia, arte, beijo, abraco e pele sem nudez
+// explicita NAO apagam. Texto: pre-filtro local de xingamento
+// pesado obvio + IA (confianca >= 0.70); palavrão pesado apaga
+// mesmo sem alvo nomeado, interjeicao leve solta fica. Sem chave
+// de IA o texto obvio ainda apaga pelo pre-filtro; midia sem chave,
+// sem bot admin ou erro = nao apaga nada.
 // A midia fica so na memoria durante a analise, nunca vai pra disco.
 // Estado por grupo em data/apex-db.json (campo antiporn), que o
 // CloudSync sincroniza junto dos outros data/*.json.
 import crypto from "crypto";
 
-export const ANTIPORN_MIN_CONFIDENCE = 0.85;
+// Reforco 2026-12-31 (relato ao vivo: algumas removidas, outras
+// ignoradas): limiares mais baixos + prompt com exemplos claros +
+// pre-filtro local de xingamento pesado obvio (texto), que apaga
+// sem depender da IA. Midia 0.75, texto 0.70.
+export const ANTIPORN_MIN_CONFIDENCE = 0.75;
+export const ANTIPORN_TEXT_MIN_CONFIDENCE = 0.7;
 export const ANTIPORN_MAX_IMAGE_BYTES = 6 * 1024 * 1024;
 export const ANTIPORN_MAX_STICKER_BYTES = 2 * 1024 * 1024;
 export const ANTIPORN_TIMEOUT_MS = 20_000;
@@ -120,7 +128,7 @@ export function pickVisionSlot(cfg) {
 }
 
 const ASK =
-  "Voce e um moderador de conteudo de um grupo de WhatsApp. Analise a imagem SOMENTE para classificacao de moderacao, sem descrever detalhes. Responda SO um JSON: {\"explicit\":true|false,\"confidence\":0.0} onde explicit=true APENAS se houver pornografia ou nudez explicita (genital exposto, ato sexual, conteudo sexual explicito desenhado ou fotografado). Roupa de praia, biquini, academia, roupa curta, arte classica, beijo, abraco, amamentacao, exame medico e pele sem nudez explicita sao explicit=false. Na duvida, explicit=false com confidence baixa. Nao inclua nenhuma descricao da imagem.";
+  "Voce e um moderador de conteudo de um grupo de WhatsApp. Analise a imagem SOMENTE para classificacao de moderacao, sem descrever detalhes. Responda SO um JSON: {\"explicit\":true|false,\"confidence\":0.0} onde explicit=true se houver pornografia ou nudez explicita: genital exposto (masculino ou feminino), ato sexual, masturbacao, close sexual, ou conteudo sexual explicito desenhado, fotografado ou em figurinha/meme. Nudez explicita parcial com foco sexual tambem e explicit=true. Roupa de praia, biquini, academia, roupa curta ou colada, arte classica, beijo, abraco, amamentacao, exame medico, animal e pele sem nudez explicita sao explicit=false. Se for claramente explicito, confidence 0.8 ou mais; se for claramente limpo, explicit=false com confidence alta; so use confidence baixa em caso realmente ambiguo. Nao inclua nenhuma descricao da imagem.";
 
 // Classifica com a IA de visao do slot (Gemini/Anthropic/OpenAI-
 // compativel, mesmo padrao de describeSticker). Retorna
@@ -205,11 +213,14 @@ export const isExplicitVerdict = (v) =>
 
 // ---------- Texto: xingamento pesado / odio / preconceito ----------
 // Mesmo modo /antiporn: texto de todo mundo (adm/mod/dono extra
-// inclusive; so Ikaro e o bot isentos) passa pela IA do slot.
-// Conservador: brincadeira entre amigos, palavrão leve solto ("caralho"
-// de surpresa), zoacao sem alvo protegido e critica NAO apagam. Apaga
-// racismo, homofobia, xenofobia, odio a religiao/deficiencia, ameaca
-// seria e xingamento pesado dirigido a alguem, com confianca alta.
+// inclusive; so Ikaro e o bot isentos) passa pelo pre-filtro local
+// e/ou pela IA do slot. Reforco 2026-12-31: palavrão PESADO apaga
+// mesmo sem alvo direto nomeado ("vai tomar no cu" solto apaga).
+// Fica: brincadeira leve, palavrão leve e interjeicao solta de
+// surpresa/frustracao ("caralho, que susto", "porra, perdi"),
+// zoacao sem ofensa pesada e critica. Apaga racismo, homofobia,
+// xenofobia, odio a religiao/deficiencia, ameaca seria e
+// xingamento pesado/ofensivo forte, dirigido ou nao.
 export const ANTIPORN_TEXT_MIN_CHARS = 4;
 export const ANTIPORN_TEXT_MAX_CHARS = 2000;
 
@@ -232,8 +243,61 @@ export function shouldAnalyzeAntipornText({
 export const antipornTextHash = (text) =>
   "txt:" + antipornHash(Buffer.from(String(text || "").trim().toLowerCase()));
 
+// Pre-filtro deterministico de xingamento pesado obvio: apaga direto,
+// sem gastar IA e sem depender de chave. Normaliza acento, caixa,
+// leetspeak simples (v4i, put4), mascara (p*ta) e letra repetida
+// (puuuta, cuuu), sempre com fronteira de palavra pra nao cair em
+// palavra comum ("disputa", "computador", "escuta" nao apagam).
+// Interjeicao solta ("porra", "caralho" de surpresa) NAO entra:
+// so frase ofensiva pesada ou insulto forte.
+function normalizeForPrefilter(text) {
+  return String(text || "")
+    .toLowerCase()
+    .normalize("NFD")
+    .replace(/[̀-ͯ]/g, "") // acentos
+    .replace(/4/g, "a").replace(/3/g, "e").replace(/1/g, "i")
+    .replace(/0/g, "o").replace(/5/g, "s").replace(/7/g, "t")
+    .replace(/@/g, "a").replace(/\$/g, "s")
+    .replace(/[*#_~]/g, "") // mascara: p*ta -> pta (padrao aceita vogal opcional)
+    .replace(/[^a-z\s]/g, " ")
+    .replace(/(.)\1+/g, "$1") // letra repetida: puuuta -> puta, arrombado -> arombado
+    .replace(/\s+/g, " ")
+    .trim();
+}
+
+// Padroes sobre o texto normalizado (sem acento, letra repetida
+// colapsada). Vogal opcional nos termos chave pega mascara (pta).
+const HEAVY_PATTERNS = [
+  /\b(vai|va|toma|tomar|enfia|enfiar)\b[^.]{0,12}\bno c[u]?\b/, // vai tomar no cu
+  /\bpau no c[u]?\b/,
+  /\bfilh[oa] d[ae] (uma )?p[aeiou]?ta\b/, // filho da puta
+  /\bp[aeiou]?ta que (pariu|te pariu)\b/,
+  /\bseu (merda|bosta|lixo|corno|viado|macaco|desgracado|arombado|vagabundo|safado)\b/,
+  /\bsua (p[aeiou]?ta|vagabunda|cadela|desgracada|arombada|safada)\b/,
+  /\bvai se f[ou]der\b|\bse f[ou]de\b/,
+  /\bchupa (meu|me) (pau|pinto)\b/,
+  /\b(arombado|arombada|desgracado|desgracada)\b/,
+  /\b(viado|bicha|sapatao|traveco)\b/, // insulto homofobico/transfobico
+  /\b(crioulo|macaco) (sujo|imundo|fedido)\b|\bseu macaco\b/, // racismo
+  /\bvou te (matar|pegar|quebrar|bater)\b|\bte mato\b/, // ameaca
+];
+// Versao "espremida" (sem espacos) pega letra espacada: v a i tomar...
+const HEAVY_SQUEEZED = [
+  "vaitomarnocu", "tomarnocu", "filhodaputa", "filhadaputa",
+  "putaquepariu", "vaisefoder", "vaisefuder", "paunocu",
+];
+
+// Retorna true se o texto tem xingamento pesado obvio (pre-filtro).
+export function heavyProfanityMatch(text) {
+  const norm = normalizeForPrefilter(text);
+  if (!norm) return false;
+  if (HEAVY_PATTERNS.some((re) => re.test(norm))) return true;
+  const squeezed = norm.replace(/\s/g, "");
+  return HEAVY_SQUEEZED.some((p) => squeezed.includes(p));
+}
+
 const ASK_TEXT =
-  "Voce e um moderador de conteudo de um grupo de WhatsApp brasileiro, onde amigos se zoam com palavrão leve. Classifique a mensagem abaixo SOMENTE para moderacao, sem repetir o texto. Responda SO um JSON: {\"hate\":true|false,\"confidence\":0.0}. hate=true APENAS se houver: racismo, homofobia/transfobia, xenofobia, odio ou preconceito contra religiao ou deficiencia, ameaca seria de violencia, ou xingamento pesado dirigido a uma pessoa. hate=false para: brincadeira/zoacao entre amigos, palavrão leve solto sem alvo (surpresa, frustracao), apelido carinhoso, critica, opiniao politica/religiosa sem odio a pessoas, e qualquer duvida. Na duvida, hate=false com confidence baixa.";
+  "Voce e um moderador de conteudo de um grupo de WhatsApp brasileiro. Classifique a mensagem abaixo SOMENTE para moderacao, sem repetir o texto. Responda SO um JSON: {\"hate\":true|false,\"confidence\":0.0}. hate=true se houver QUALQUER um destes: racismo, homofobia/transfobia, xenofobia, odio ou preconceito contra religiao ou deficiencia, ameaca de violencia, OU xingamento pesado/ofensivo forte — dirigido a alguem OU solto, sem alvo nomeado. Exemplos hate=true: \"vai tomar no cu\", \"filho da puta\", \"seu merda\", \"sua vagabunda\", \"vai se foder\", xingamento sexual ofensivo, insulto com palavrão pesado contra uma pessoa. hate=false para: brincadeira/zoacao leve entre amigos (\"seu bobo kkk\", \"otario\" de brincadeira), palavrão leve e interjeicao solta de surpresa ou frustracao sem ofensa (\"caralho, que susto\", \"porra, perdi de novo\", \"caramba\", \"droga\"), apelido carinhoso, critica e opiniao sem odio a pessoas. Se for claramente xingamento pesado ou odio, confidence 0.8 ou mais; se for claramente leve, hate=false com confidence alta; so use confidence baixa em caso realmente ambiguo.";
 
 export async function classifyHateText(slot, text, { fetchImpl = fetch, timeoutMs = ANTIPORN_TIMEOUT_MS } = {}) {
   const t = String(text || "").trim().slice(0, ANTIPORN_TEXT_MAX_CHARS);
@@ -301,4 +365,4 @@ export async function classifyHateText(slot, text, { fetchImpl = fetch, timeoutM
 }
 
 export const isHateVerdict = (v) =>
-  !!v && v.hate === true && v.confidence >= ANTIPORN_MIN_CONFIDENCE;
+  !!v && v.hate === true && v.confidence >= ANTIPORN_TEXT_MIN_CONFIDENCE;

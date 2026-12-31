@@ -17,8 +17,11 @@ import {
   ANTIPORN_MAX_IMAGE_BYTES,
   shouldAnalyzeAntipornText,
   antipornTextHash,
+  heavyProfanityMatch,
   classifyHateText,
   isHateVerdict,
+  ANTIPORN_MIN_CONFIDENCE,
+  ANTIPORN_TEXT_MIN_CONFIDENCE,
 } from "../System/Antiporn.js";
 
 const base = { isGroup: true, antipornOn: true, isBotAdmin: true, kind: "image", fileLength: 1000 };
@@ -180,4 +183,46 @@ test("classifyHateText: sem chave/erro = null; hash normaliza caixa", async () =
   assert.equal(await classifyHateText(slot, "texto qualquer", { fetchImpl: mockFetch({}, false) }), null);
   assert.equal(antipornTextHash("  Oi Grupo "), antipornTextHash("oi grupo"));
   assert.notEqual(antipornTextHash("oi grupo"), antipornHash(Buffer.from("oi grupo")));
+});
+
+// Reforco 2026-12-31: relato ao vivo "Vai tomar no cu" nao apagou.
+test("pre-filtro: xingamento pesado apaga mesmo sem alvo nomeado", () => {
+  for (const t of [
+    "Vai tomar no cu",
+    "vai tomar no cuuu",
+    "V4I TOMAR NO CU",
+    "filho da puta",
+    "filho da p*ta",
+    "seu merda",
+    "sua vagabunda",
+    "vai se foder",
+    "puta que pariu",
+    "seu arrombado",
+    "v a i t o m a r n o c u",
+  ]) assert.equal(heavyProfanityMatch(t), true, t);
+});
+
+test("pre-filtro: palavrão leve/interjeicao e palavra comum ficam", () => {
+  for (const t of [
+    "caralho, que susto",
+    "porra, perdi de novo",
+    "caramba mano kkk",
+    "seu bobo kkkk",
+    "que merda de dia", // frustracao, sem ofensa a pessoa
+    "a disputa foi boa, o computador quebrou",
+    "escuta aqui, cuidado no caminho",
+    "vou no curso amanha",
+    "bom dia grupo, bora treinar",
+    "",
+  ]) assert.equal(heavyProfanityMatch(t), false, t);
+});
+
+test("limiares reforcados: midia 0.75, texto 0.70", () => {
+  assert.equal(ANTIPORN_MIN_CONFIDENCE, 0.75);
+  assert.equal(ANTIPORN_TEXT_MIN_CONFIDENCE, 0.7);
+  assert.equal(isExplicitVerdict({ explicit: true, confidence: 0.75 }), true);
+  assert.equal(isExplicitVerdict({ explicit: true, confidence: 0.74 }), false);
+  assert.equal(isHateVerdict({ hate: true, confidence: 0.7 }), true);
+  assert.equal(isHateVerdict({ hate: true, confidence: 0.69 }), false);
+  assert.equal(isHateVerdict({ hate: false, confidence: 0.99 }), false);
 });

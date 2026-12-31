@@ -44,6 +44,7 @@ import {
   antipornMaxBytes,
   shouldAnalyzeAntipornText,
   antipornTextHash,
+  heavyProfanityMatch,
   classifyHateText,
   isHateVerdict,
 } from "./System/Antiporn.js";
@@ -557,6 +558,9 @@ export default async (Apex, m, commands, chatUpdate) => {
               // So cacheia veredito de verdade; erro/sem resposta
               // (verdict null) nao vira "limpo" pra sempre.
               if (verdict) antipornCacheSet(hash, explicit);
+              console.log(`[ A.P.E.X ] Antiporn midia ${kind} de ${m.sender} em ${m.from}: veredito=${verdict ? `explicit=${verdict.explicit} conf=${verdict.confidence.toFixed(2)}` : "sem-resposta-IA"} -> ${explicit ? "apagar" : "manter"}`);
+            } else {
+              console.log(`[ A.P.E.X ] Antiporn midia ${kind} de ${m.sender} em ${m.from}: cache explicit=${explicit} -> ${explicit ? "apagar" : "manter"}`);
             }
             buf = null; // solta a midia da memoria
             if (explicit) {
@@ -581,17 +585,20 @@ export default async (Apex, m, commands, chatUpdate) => {
               }
               return;
             }
+          } else {
+            console.log(`[ A.P.E.X ] Antiporn midia ${kind} de ${m.sender} em ${m.from}: sem buffer/miniatura utilizavel -> manter (nao analisou)`);
           }
         }
       }
     }
 
-    // /antiporn tambem no TEXTO: xingamento pesado, racismo,
-    // preconceito/odio e ameaca de todo mundo (so Ikaro/bot
-    // isentos) sao apagados apos
-    // classificacao IA conservadora (brincadeira/palavrao leve nao
-    // cai). Roda em background pra nao atrasar o bot; teto de 4
-    // analises simultaneas pra flood nao virar custo de API.
+    // /antiporn tambem no TEXTO: pre-filtro local de xingamento
+    // pesado obvio (apaga direto, mesmo sem chave de IA) e, pro
+    // resto, classificacao IA reforcada (palavrão pesado apaga
+    // mesmo sem alvo nomeado; interjeicao leve fica). Roda em
+    // background pra nao atrasar o bot; teto de 4 analises IA
+    // simultaneas pra flood nao virar custo de API (pre-filtro
+    // nao conta no teto).
     if (
       shouldAnalyzeAntipornText({
         isGroup: m.isGroup,
@@ -603,18 +610,31 @@ export default async (Apex, m, commands, chatUpdate) => {
         text: budy,
       })
     ) {
-      if ((global.antipornTextInFlight || 0) < 4) {
-        global.antipornTextInFlight = (global.antipornTextInFlight || 0) + 1;
+      const prefilterHit = heavyProfanityMatch(budy);
+      if (prefilterHit || (global.antipornTextInFlight || 0) < 4) {
+        if (!prefilterHit) global.antipornTextInFlight = (global.antipornTextInFlight || 0) + 1;
         (async () => {
           try {
-            const slot = pickVisionSlot(await panelConfig().catch(() => null));
-            if (!slot) return; // sem chave: nao apaga nada
-            const hash = antipornTextHash(budy);
-            let hate = antipornCacheGet(hash);
-            if (hate === null) {
-              const verdict = await classifyHateText(slot, budy).catch(() => null);
-              hate = isHateVerdict(verdict);
-              if (verdict) antipornCacheSet(hash, hate);
+            let hate = false;
+            if (prefilterHit) {
+              hate = true;
+              console.log(`[ A.P.E.X ] Antiporn texto de ${m.sender} em ${m.from}: pre-filtro xingamento pesado -> apagar`);
+            } else {
+              const slot = pickVisionSlot(await panelConfig().catch(() => null));
+              if (!slot) {
+                console.log(`[ A.P.E.X ] Antiporn texto de ${m.sender} em ${m.from}: sem chave de IA e fora do pre-filtro -> manter (nao analisou)`);
+                return;
+              }
+              const hash = antipornTextHash(budy);
+              hate = antipornCacheGet(hash);
+              if (hate === null) {
+                const verdict = await classifyHateText(slot, budy).catch(() => null);
+                hate = isHateVerdict(verdict);
+                if (verdict) antipornCacheSet(hash, hate);
+                console.log(`[ A.P.E.X ] Antiporn texto de ${m.sender} em ${m.from}: veredito=${verdict ? `hate=${verdict.hate} conf=${verdict.confidence.toFixed(2)}` : "sem-resposta-IA"} -> ${hate ? "apagar" : "manter"}`);
+              } else {
+                console.log(`[ A.P.E.X ] Antiporn texto de ${m.sender} em ${m.from}: cache hate=${hate} -> ${hate ? "apagar" : "manter"}`);
+              }
             }
             if (!hate) return;
             if (!global.botDeletedMsgIds) global.botDeletedMsgIds = new Set();
@@ -636,8 +656,10 @@ export default async (Apex, m, commands, chatUpdate) => {
                 text: `🛡️ Mensagem removida: xingamento/ódio não é permitido aqui (antiporn ligado neste grupo).`,
               }).catch(() => {});
             }
-          } catch {} finally {
-            global.antipornTextInFlight -= 1;
+          } catch (e) {
+            console.log(`[ A.P.E.X ] Antiporn texto de ${m.sender} em ${m.from}: erro na analise (${e?.message || e}) -> manter`);
+          } finally {
+            if (!prefilterHit) global.antipornTextInFlight -= 1;
           }
         })();
       }

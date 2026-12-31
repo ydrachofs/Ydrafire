@@ -1107,7 +1107,7 @@ export default {
           await doReact("🛡️");
           await setAntiporn(m.from);
           await m.reply(
-            `🛡️ *Antiporn ligado* !\n\nImagem, figurinha, vídeo e texto de todo mundo passam pela IA: só *pornografia/nudez explícita*, *racismo/preconceito/ódio*, *ameaça* e *xingamento pesado dirigido* são apagados (praia/academia/arte, brincadeira e palavrão leve não caem). Pega adm, mod e dono extra também — só o Ikaro é isento.${prontidao}\n\nDesligar: *${prefix}antiporn off*`,
+            `🛡️ *Antiporn ligado* !\n\nImagem, figurinha, vídeo e texto de todo mundo passam pela IA: só *pornografia/nudez explícita*, *racismo/preconceito/ódio*, *ameaça* e *xingamento pesado* (mesmo sem alvo nomeado) são apagados (praia/academia/arte, brincadeira e palavrão leve/interjeição solta não caem). Pega adm, mod e dono extra também — só o Ikaro é isento.${prontidao}\n\nDesligar: *${prefix}antiporn off*`,
           );
         } else {
           if (!antipornStatus && antipornAction === "off") {
