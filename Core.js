@@ -16,6 +16,7 @@ import {
   checkAntispam,
   checkAntibot,
   checkDmOnly,
+  checkAntiporn,
   checkGroupChatbot,
 } from "./System/Database_Core.js";
 import {
@@ -25,6 +26,22 @@ import {
 } from "./System/RateLimit.js";
 import { classifyBotMessage } from "./System/Antibot.js";
 import { shouldBlockDmOnly } from "./System/DmOnly.js";
+import {
+  antipornMediaKind,
+  shouldAnalyzeAntiporn,
+  videoThumbnailBuffer,
+  antipornHash,
+  antipornCacheGet,
+  antipornCacheSet,
+  pickVisionSlot,
+  classifyExplicitImage,
+  isExplicitVerdict,
+  antipornMaxBytes,
+  shouldAnalyzeAntipornText,
+  antipornTextHash,
+  classifyHateText,
+  isHateVerdict,
+} from "./System/Antiporn.js";
 import { scanMessageForLinks } from "./System/Antilink.js";
 import { listStickers, extractStickerMarker, stickerBuffer, stickerCooldownOk, describeSticker, addSticker, noteStickerReply } from "./System/Stickers.js";
 import { transcribeAudio, speakPersona, extractAudioMarker } from "./System/Voice.js";
@@ -78,6 +95,8 @@ const floodLimiter = new SlidingWindowLimiter({
 });
 // Antibot: aviso no maximo 1x por minuto por remetente (apagar e sempre).
 const antibotWarnedAt = new Map();
+// Antiporn: aviso generico no maximo 1x por minuto por grupo.
+const antipornWarnedAt = new Map();
 const prefix = global.prefa;
 
 // Velocidade: indice nome/alias -> comando, montado 1x (antes varria
@@ -331,6 +350,7 @@ export default async (Apex, m, commands, chatUpdate) => {
       isAntispamOn,
       isAntibotOn,
       isDmOnlyOn,
+      isAntipornOn,
       isPmChatbotOn,
       isGroupChatbotOn,
       botWorkMode,
@@ -342,6 +362,7 @@ export default async (Apex, m, commands, chatUpdate) => {
       m.isGroup ? checkAntispam(m.from) : false,
       m.isGroup ? checkAntibot(m.from) : false,
       m.isGroup ? checkDmOnly(m.from) : false,
+      m.isGroup ? checkAntiporn(m.from) : false,
       checkPmChatbot(),
       checkGroupChatbot(m.from),
       getBotMode(),
@@ -470,6 +491,137 @@ export default async (Apex, m, commands, chatUpdate) => {
           ).catch(() => {});
         }
         return;
+      }
+    }
+
+    // /antiporn ligado no grupo: imagem/figurinha/video de membro
+    // comum passa pela IA de visao do slot; so apaga pornografia/
+    // nudez explicita com confianca alta. Sem bot admin, sem chave,
+    // erro ou duvida = nao apaga nada. Midia so na memoria, nunca
+    // em disco; video so pela miniatura (nunca baixa o arquivo).
+    // Fica depois do antibot e antes do /dm/limiter/persona, pra
+    // midia explicita nao virar figurinha aprendida nem resposta.
+    {
+      const kind = antipornMediaKind(type, m.msg?.mimetype || "");
+      if (
+        shouldAnalyzeAntiporn({
+          isGroup: m.isGroup,
+          antipornOn: isAntipornOn,
+          isBotAdmin,
+          isAdmin,
+          isCreator,
+          modcheck,
+          itsMe: itsMe || !!m.key?.fromMe,
+          kind,
+          fileLength: m.msg?.fileLength,
+        })
+      ) {
+        const slot = pickVisionSlot(await panelConfig().catch(() => null));
+        if (!slot) {
+          console.log(`[ A.P.E.X ] Antiporn: ligado em ${m.from} mas sem chave de IA, nao analisou ${kind} de ${m.sender}`);
+        } else {
+          let buf = null;
+          let mediaMime = "image/jpeg";
+          if (kind === "video") {
+            buf = videoThumbnailBuffer(m.msg);
+          } else {
+            buf = await m.download().catch(() => null);
+            if (buf && buf.length > antipornMaxBytes(kind)) buf = null;
+            mediaMime = kind === "sticker" ? "image/webp" : (m.msg?.mimetype || "image/jpeg");
+          }
+          if (buf?.length) {
+            const hash = antipornHash(buf);
+            let explicit = antipornCacheGet(hash);
+            if (explicit === null) {
+              const verdict = await classifyExplicitImage(slot, buf, mediaMime).catch(() => null);
+              explicit = isExplicitVerdict(verdict);
+              // So cacheia veredito de verdade; erro/sem resposta
+              // (verdict null) nao vira "limpo" pra sempre.
+              if (verdict) antipornCacheSet(hash, explicit);
+            }
+            buf = null; // solta a midia da memoria
+            if (explicit) {
+              if (!global.botDeletedMsgIds) global.botDeletedMsgIds = new Set();
+              global.botDeletedMsgIds.add(m.id);
+              setTimeout(() => global.botDeletedMsgIds?.delete(m.id), 300000);
+              const participantForms = [m.key?.participant, m.sender, m.key?.participantAlt, resolvedSender]
+                .filter((v, i, a) => v && a.indexOf(v) === i);
+              let deleted = false;
+              for (const participant of participantForms) {
+                try {
+                  await Apex.sendMessage(from, { delete: { remoteJid: m.key?.remoteJid || m.from, fromMe: false, id: m.id, participant } });
+                  deleted = true; break;
+                } catch {}
+              }
+              console.log(`[ A.P.E.X ] Antiporn: ${deleted ? "apagou" : "NAO conseguiu apagar"} ${kind} explicito de ${m.sender}`);
+              if (deleted && Date.now() - (antipornWarnedAt.get(m.from) || 0) > 60_000) {
+                antipornWarnedAt.set(m.from, Date.now());
+                await Apex.sendMessage(from, {
+                  text: `🛡️ Conteúdo impróprio removido (antiporn ligado neste grupo).`,
+                }).catch(() => {});
+              }
+              return;
+            }
+          }
+        }
+      }
+    }
+
+    // /antiporn tambem no TEXTO: xingamento pesado, racismo,
+    // preconceito/odio e ameaca de membro comum sao apagados apos
+    // classificacao IA conservadora (brincadeira/palavrao leve nao
+    // cai). Roda em background pra nao atrasar o bot; teto de 4
+    // analises simultaneas pra flood nao virar custo de API.
+    if (
+      shouldAnalyzeAntipornText({
+        isGroup: m.isGroup,
+        antipornOn: isAntipornOn,
+        isBotAdmin,
+        isAdmin,
+        isCreator,
+        modcheck,
+        itsMe: itsMe || !!m.key?.fromMe,
+        isCmd,
+        text: budy,
+      })
+    ) {
+      if ((global.antipornTextInFlight || 0) < 4) {
+        global.antipornTextInFlight = (global.antipornTextInFlight || 0) + 1;
+        (async () => {
+          try {
+            const slot = pickVisionSlot(await panelConfig().catch(() => null));
+            if (!slot) return; // sem chave: nao apaga nada
+            const hash = antipornTextHash(budy);
+            let hate = antipornCacheGet(hash);
+            if (hate === null) {
+              const verdict = await classifyHateText(slot, budy).catch(() => null);
+              hate = isHateVerdict(verdict);
+              if (verdict) antipornCacheSet(hash, hate);
+            }
+            if (!hate) return;
+            if (!global.botDeletedMsgIds) global.botDeletedMsgIds = new Set();
+            global.botDeletedMsgIds.add(m.id);
+            setTimeout(() => global.botDeletedMsgIds?.delete(m.id), 300000);
+            const participantForms = [m.key?.participant, m.sender, m.key?.participantAlt, resolvedSender]
+              .filter((v, i, a) => v && a.indexOf(v) === i);
+            let deleted = false;
+            for (const participant of participantForms) {
+              try {
+                await Apex.sendMessage(from, { delete: { remoteJid: m.key?.remoteJid || m.from, fromMe: false, id: m.id, participant } });
+                deleted = true; break;
+              } catch {}
+            }
+            console.log(`[ A.P.E.X ] Antiporn: ${deleted ? "apagou" : "NAO conseguiu apagar"} texto de odio/xingamento de ${m.sender}`);
+            if (deleted && Date.now() - (antipornWarnedAt.get(m.from) || 0) > 60_000) {
+              antipornWarnedAt.set(m.from, Date.now());
+              await Apex.sendMessage(from, {
+                text: `🛡️ Mensagem removida: xingamento/ódio não é permitido aqui (antiporn ligado neste grupo).`,
+              }).catch(() => {});
+            }
+          } catch {} finally {
+            global.antipornTextInFlight -= 1;
+          }
+        })();
       }
     }
 

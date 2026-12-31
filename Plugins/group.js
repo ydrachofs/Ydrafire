@@ -16,6 +16,9 @@ import {
   setDmOnly,
   checkDmOnly,
   delDmOnly,
+  setAntiporn,
+  checkAntiporn,
+  delAntiporn,
   setInfinito,
   checkInfinito,
   delInfinito,
@@ -28,6 +31,8 @@ import {
   checkMod,
 } from "../System/Database_Core.js";
 import { parseDmAction } from "../System/DmOnly.js";
+import { parseAntipornAction, pickVisionSlot } from "../System/Antiporn.js";
+import { panelConfig } from "../System/PanelBridge.js";
 import {
   resolveGroupParticipant,
   removeFromGroup,
@@ -43,6 +48,7 @@ const mergedCommands = [
   "antispam",
   "antibot",
   "dm",
+  "antiporn",
   "infinito",
   "welcome",
   "del",
@@ -80,6 +86,7 @@ export default {
     "antispam",
     "antibot",
     "dm",
+    "antiporn",
     "infinito",
     "welcome",
     "group",
@@ -991,6 +998,63 @@ export default {
           await m.reply(
             `✅ *Modo só adm desligado* !\n\nTodo mundo volta a usar os comandos do bot neste grupo.`,
           );
+        }
+        break;
+      }
+
+      case "antiporn": {
+        // /antiporn: IA de visao do slot (/muse1//muse2) analisa
+        // imagem, figurinha e miniatura de video do grupo e apaga
+        // so pornografia/nudez explicita com confianca alta (gate
+        // no Core.js). Precisa bot admin + chave de IA; sem isso
+        // nao apaga nada. Adm/dono/mod isentos.
+        if (!m.isGroup) {
+          if (!isCreator && !modcheck) {
+            await doReact("❌");
+            return m.reply(`🔒 Só o dono usa esse comando.`);
+          }
+          await doReact("🛡️");
+          return m.reply(
+            `🛡️ *Antiporn* é por grupo: manda *${prefix}antiporn on* dentro do grupo.\n\nLigado, imagem/figurinha/vídeo e texto de membro comum são analisados pela IA: conteúdo explícito, racismo/ódio e xingamento pesado são apagados (brincadeira e palavrão leve não caem). Precisa do bot *admin* e de chave de IA no /muse1 ou /muse2.`,
+          );
+        }
+        if (!isAdmin && !modcheck) {
+          await doReact("❌");
+          return m.reply(`*You* must be *Admin* in order to use this Command!`);
+        }
+        const antipornStatus = await checkAntiporn(m.from);
+        const antipornAction = parseAntipornAction(args[0]);
+        const slot = pickVisionSlot(await panelConfig().catch(() => null));
+        const prontidao = !isBotAdmin
+          ? "\n\n⚠️ O bot ainda *não é admin* aqui — sem admin ele não consegue apagar."
+          : !slot
+            ? "\n\n⚠️ Nenhuma *chave de IA* configurada (/muse1 ou /muse2) — sem chave nada é analisado nem apagado."
+            : "";
+        if (antipornAction === "status" || antipornAction === "invalid") {
+          await doReact("🛡️");
+          return m.reply(
+            `🛡️ *Antiporn:* ${antipornStatus ? "*ligado* — mídia explícita e texto de ódio/xingamento de membro comum são apagados" : "*desligado*"}${prontidao}\n\nUso: ${prefix}antiporn on/off/status (sem argumento alterna)`,
+          );
+        }
+        const antipornLigar = antipornAction === "on" || (antipornAction === "toggle" && !antipornStatus);
+        if (antipornLigar) {
+          if (antipornStatus && antipornAction === "on") {
+            await doReact("❌");
+            return m.reply(`🛡️ *Antiporn* já está *ligado* !${prontidao}`);
+          }
+          await doReact("🛡️");
+          await setAntiporn(m.from);
+          await m.reply(
+            `🛡️ *Antiporn ligado* !\n\nImagem, figurinha, vídeo e texto de membro comum passam pela IA: só *pornografia/nudez explícita*, *racismo/preconceito/ódio*, *ameaça* e *xingamento pesado dirigido* são apagados (praia/academia/arte, brincadeira e palavrão leve não caem). Adm, dono e mod são isentos.${prontidao}\n\nDesligar: *${prefix}antiporn off*`,
+          );
+        } else {
+          if (!antipornStatus && antipornAction === "off") {
+            await doReact("❌");
+            return m.reply(`🛡️ *Antiporn* já está *desligado* !`);
+          }
+          await doReact("✅");
+          await delAntiporn(m.from);
+          await m.reply(`✅ *Antiporn desligado* !`);
         }
         break;
       }

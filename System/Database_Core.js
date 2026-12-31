@@ -526,6 +526,48 @@ async function delDmOnly(groupID) {
   _setGroup(groupID, { dmOnly: false });
 }
 
+// SET /ANTIPORN (IA de visao apaga midia explicita no grupo)
+async function setAntiporn(groupID) {
+  const group = await groupData.findOne({ id: groupID });
+  if (!group) {
+    await groupData.create({ id: groupID, antiporn: true });
+  } else if (!group.antiporn) {
+    await groupData.findOneAndUpdate(
+      { id: groupID },
+      { $set: { antiporn: true } },
+    );
+  }
+  _setGroup(groupID, { antiporn: true });
+}
+
+// CHECK /ANTIPORN STATUS
+async function checkAntiporn(groupID) {
+  const cached = _getGroup(groupID);
+  if (cached?.antiporn !== undefined) return cached.antiporn;
+
+  const group = await groupData.findOne({ id: groupID });
+  if (!group) {
+    _setGroup(groupID, { antiporn: false });
+    return false;
+  }
+  _setGroup(groupID, { antiporn: group.antiporn ?? false });
+  return group.antiporn ?? false;
+}
+
+// DELETE /ANTIPORN
+async function delAntiporn(groupID) {
+  const group = await groupData.findOne({ id: groupID });
+  if (!group) {
+    await groupData.create({ id: groupID, antiporn: false });
+  } else if (group.antiporn) {
+    await groupData.findOneAndUpdate(
+      { id: groupID },
+      { $set: { antiporn: false } },
+    );
+  }
+  _setGroup(groupID, { antiporn: false });
+}
+
 // SET MODO INFINITO (grupo fechado persistente, so admins enviam)
 async function setInfinito(groupID) {
   const group = await groupData.findOne({ id: groupID });
@@ -843,6 +885,9 @@ export {
   setDmOnly, // SET /DM (SO ADM)
   checkDmOnly, // CHECK /DM STATUS
   delDmOnly, // DELETE /DM
+  setAntiporn, // SET /ANTIPORN
+  checkAntiporn, // CHECK /ANTIPORN STATUS
+  delAntiporn, // DELETE /ANTIPORN
   setInfinito, // SET MODO INFINITO
   checkInfinito, // CHECK MODO INFINITO STATUS
   delInfinito, // DELETE MODO INFINITO
