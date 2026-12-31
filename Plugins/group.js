@@ -1069,7 +1069,7 @@ export default {
         // imagem, figurinha e miniatura de video do grupo e apaga
         // so pornografia/nudez explicita com confianca alta (gate
         // no Core.js). Precisa bot admin + chave de IA; sem isso
-        // nao apaga nada. Adm/dono/mod isentos.
+        // nao apaga nada. Pega adm/mod/dono extra; so Ikaro isento.
         if (!m.isGroup) {
           if (!isCreator && !modcheck) {
             await doReact("❌");
@@ -1077,7 +1077,7 @@ export default {
           }
           await doReact("🛡️");
           return m.reply(
-            `🛡️ *Antiporn* é por grupo: manda *${prefix}antiporn on* dentro do grupo.\n\nLigado, imagem/figurinha/vídeo e texto de membro comum são analisados pela IA: conteúdo explícito, racismo/ódio e xingamento pesado são apagados (brincadeira e palavrão leve não caem). Precisa do bot *admin* e de chave de IA no /muse1 ou /muse2.`,
+            `🛡️ *Antiporn* é por grupo: manda *${prefix}antiporn on* dentro do grupo.\n\nLigado, imagem/figurinha/vídeo e texto de *todo mundo* — adm, mod e dono extra inclusive, só o Ikaro é isento — são analisados pela IA: conteúdo explícito, racismo/ódio e xingamento pesado são apagados (brincadeira e palavrão leve não caem). Precisa do bot *admin* e de chave de IA no /muse1 ou /muse2.`,
           );
         }
         if (!isAdmin && !modcheck) {
@@ -1095,7 +1095,7 @@ export default {
         if (antipornAction === "status" || antipornAction === "invalid") {
           await doReact("🛡️");
           return m.reply(
-            `🛡️ *Antiporn:* ${antipornStatus ? "*ligado* — mídia explícita e texto de ódio/xingamento de membro comum são apagados" : "*desligado*"}${prontidao}\n\nUso: ${prefix}antiporn on/off/status (sem argumento alterna)`,
+            `🛡️ *Antiporn:* ${antipornStatus ? "*ligado* — mídia explícita e texto de ódio/xingamento de todo mundo são apagados (só o Ikaro é isento)" : "*desligado*"}${prontidao}\n\nUso: ${prefix}antiporn on/off/status (sem argumento alterna)`,
           );
         }
         const antipornLigar = antipornAction === "on" || (antipornAction === "toggle" && !antipornStatus);
@@ -1107,7 +1107,7 @@ export default {
           await doReact("🛡️");
           await setAntiporn(m.from);
           await m.reply(
-            `🛡️ *Antiporn ligado* !\n\nImagem, figurinha, vídeo e texto de membro comum passam pela IA: só *pornografia/nudez explícita*, *racismo/preconceito/ódio*, *ameaça* e *xingamento pesado dirigido* são apagados (praia/academia/arte, brincadeira e palavrão leve não caem). Adm, dono e mod são isentos.${prontidao}\n\nDesligar: *${prefix}antiporn off*`,
+            `🛡️ *Antiporn ligado* !\n\nImagem, figurinha, vídeo e texto de todo mundo passam pela IA: só *pornografia/nudez explícita*, *racismo/preconceito/ódio*, *ameaça* e *xingamento pesado dirigido* são apagados (praia/academia/arte, brincadeira e palavrão leve não caem). Pega adm, mod e dono extra também — só o Ikaro é isento.${prontidao}\n\nDesligar: *${prefix}antiporn off*`,
           );
         } else {
           if (!antipornStatus && antipornAction === "off") {
@@ -1159,7 +1159,8 @@ export default {
       }
 
       case "antgifu": {
-        // /antgifu: anti figurinha COM SOM (animada) de membro comum.
+        // /antgifu: anti figurinha COM SOM (animada) de todo mundo
+        // (adm/mod/dono extra inclusive; so Ikaro isento).
         const semAdmin = isBotAdmin ? "" : `\n\n⚠️ O bot ainda *não é admin* aqui — sem admin ele não consegue apagar.`;
         await toggleGroupMode({
           cmd: "antgifu",
@@ -1167,9 +1168,9 @@ export default {
           check: checkAntigifu,
           set: setAntigifu,
           del: delAntigifu,
-          privado: `🚫 *Antigifu (/antgifu)* é por grupo: manda *${prefix}antgifu on* dentro do grupo.\n\nLigado, *figurinha com som* (animada) de membro comum é apagada — figurinha normal e áudio normal não caem. Adm, dono e mod são isentos. Precisa do bot *admin*.`,
-          statusTxt: (on) => `🚫 *Antigifu (anti figurinha com som):* ${on ? "*ligado* — figurinha animada/com som de membro comum é apagada (figurinha normal e áudio normal não caem)" : "*desligado*"}${semAdmin}`,
-          ligadoTxt: `🚫 *Antigifu ligado* !\n\nFigurinha *com som* (animada) de membro comum será apagada — figurinha normal e áudio normal não caem. Adm, dono e mod são isentos.${semAdmin}\n\nDesligar: *${prefix}antgifu off*`,
+          privado: `🚫 *Antigifu (/antgifu)* é por grupo: manda *${prefix}antgifu on* dentro do grupo.\n\nLigado, *figurinha com som* (animada) de *todo mundo* é apagada — adm, mod e dono extra inclusive, só o Ikaro é isento. Figurinha normal e áudio normal não caem. Precisa do bot *admin*.`,
+          statusTxt: (on) => `🚫 *Antigifu (anti figurinha com som):* ${on ? "*ligado* — figurinha animada/com som de todo mundo é apagada, adm/mod/dono extra inclusive — só o Ikaro é isento (figurinha normal e áudio normal não caem)" : "*desligado*"}${semAdmin}`,
+          ligadoTxt: `🚫 *Antigifu ligado* !\n\nFigurinha *com som* (animada) de todo mundo será apagada — adm, mod e dono extra inclusive, só o Ikaro é isento. Figurinha normal e áudio normal não caem.${semAdmin}\n\nDesligar: *${prefix}antgifu off*`,
           desligadoTxt: `✅ *Antigifu desligado* !`,
         });
         break;

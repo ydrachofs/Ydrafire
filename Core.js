@@ -514,8 +514,9 @@ export default async (Apex, m, commands, chatUpdate) => {
       }
     }
 
-    // /antiporn ligado no grupo: imagem/figurinha/video de membro
-    // comum passa pela IA de visao do slot; so apaga pornografia/
+    // /antiporn ligado no grupo: imagem/figurinha/video de todo
+    // mundo (adm/mod/dono extra inclusive; so Ikaro e o bot
+    // isentos) passa pela IA de visao; so apaga pornografia/
     // nudez explicita com confianca alta. Sem bot admin, sem chave,
     // erro ou duvida = nao apaga nada. Midia so na memoria, nunca
     // em disco; video so pela miniatura (nunca baixa o arquivo).
@@ -528,9 +529,7 @@ export default async (Apex, m, commands, chatUpdate) => {
           isGroup: m.isGroup,
           antipornOn: isAntipornOn,
           isBotAdmin,
-          isAdmin,
-          isCreator,
-          modcheck,
+          isPrimaryOwner,
           itsMe: itsMe || !!m.key?.fromMe,
           kind,
           fileLength: m.msg?.fileLength,
@@ -588,7 +587,8 @@ export default async (Apex, m, commands, chatUpdate) => {
     }
 
     // /antiporn tambem no TEXTO: xingamento pesado, racismo,
-    // preconceito/odio e ameaca de membro comum sao apagados apos
+    // preconceito/odio e ameaca de todo mundo (so Ikaro/bot
+    // isentos) sao apagados apos
     // classificacao IA conservadora (brincadeira/palavrao leve nao
     // cai). Roda em background pra nao atrasar o bot; teto de 4
     // analises simultaneas pra flood nao virar custo de API.
@@ -597,9 +597,7 @@ export default async (Apex, m, commands, chatUpdate) => {
         isGroup: m.isGroup,
         antipornOn: isAntipornOn,
         isBotAdmin,
-        isAdmin,
-        isCreator,
-        modcheck,
+        isPrimaryOwner,
         itsMe: itsMe || !!m.key?.fromMe,
         isCmd,
         text: budy,
@@ -664,9 +662,10 @@ export default async (Apex, m, commands, chatUpdate) => {
       return;
     }
 
-    // /antgifu ligado no grupo: FIGURINHA COM SOM (animada) de
-    // membro comum e apagada para todos (adm/dono/mod isentos; sem
-    // bot admin nao apaga). Figurinha normal e audio normal nao
+    // /antgifu ligado no grupo: FIGURINHA COM SOM (animada) e
+    // apagada para todos, inclusive adm/mod/dono extra (so Ikaro
+    // e o bot isentos; sem bot admin nao apaga). Figurinha normal
+    // e audio normal nao
     // caem. Moderacao: roda mesmo com /game ligado, e a mensagem
     // apagada nao segue pra IA automatica.
     {
@@ -676,9 +675,7 @@ export default async (Apex, m, commands, chatUpdate) => {
           isGroup: m.isGroup,
           antigifuOn: isAntigifuOn,
           isBotAdmin,
-          isAdmin,
-          isCreator,
-          modcheck,
+          isPrimaryOwner,
           itsMe: itsMe || !!m.key?.fromMe,
           kind,
         })

@@ -118,13 +118,14 @@ test("/antgifu: so figurinha com som/animada cai", () => {
   assert.equal(antigifuKind("conversation", "", {}), "");
 });
 
-test("/antgifu gate: membro apaga, adm/dono/mod isentos, sem admin nao", () => {
+test("/antgifu gate: apaga adm/mod/dono extra; so Ikaro/bot isentos", () => {
   const g = { isGroup: true, antigifuOn: true, isBotAdmin: true, kind: "figurinha-com-som" };
-  assert.equal(shouldDeleteAntigifu(g), true);
-  assert.equal(shouldDeleteAntigifu({ ...g, isAdmin: true }), false);
-  assert.equal(shouldDeleteAntigifu({ ...g, isCreator: true }), false);
-  assert.equal(shouldDeleteAntigifu({ ...g, modcheck: true }), false);
-  assert.equal(shouldDeleteAntigifu({ ...g, itsMe: true }), false);
+  assert.equal(shouldDeleteAntigifu(g), true); // membro comum
+  assert.equal(shouldDeleteAntigifu({ ...g, isAdmin: true }), true);
+  assert.equal(shouldDeleteAntigifu({ ...g, isCreator: true }), true); // dono extra
+  assert.equal(shouldDeleteAntigifu({ ...g, modcheck: true }), true);
+  assert.equal(shouldDeleteAntigifu({ ...g, isPrimaryOwner: true }), false); // Ikaro
+  assert.equal(shouldDeleteAntigifu({ ...g, itsMe: true }), false); // proprio bot
   assert.equal(shouldDeleteAntigifu({ ...g, isBotAdmin: false }), false);
   assert.equal(shouldDeleteAntigifu({ ...g, antigifuOn: false }), false);
   assert.equal(shouldDeleteAntigifu({ ...g, isGroup: false }), false);

@@ -49,15 +49,16 @@ export function shouldAnalyzeAntiporn({
   isGroup = false,
   antipornOn = false,
   isBotAdmin = false,
-  isAdmin = false,
-  isCreator = false,
-  modcheck = false,
+  // Isencao (pedido do Ikaro 2026-12-31): SO o dono principal
+  // (Ikaro) e o proprio bot. Adm do grupo, mod e dono extra
+  // (/addoslt) tambem sao analisados/apagados.
+  isPrimaryOwner = false,
   itsMe = false,
   kind = "",
   fileLength = 0,
 } = {}) {
   if (!isGroup || !antipornOn || !isBotAdmin) return false;
-  if (isAdmin || isCreator || modcheck || itsMe) return false;
+  if (isPrimaryOwner || itsMe) return false;
   if (!kind) return false;
   const size = Number(fileLength) || 0;
   if (kind !== "video" && size > antipornMaxBytes(kind)) return false;
@@ -203,7 +204,8 @@ export const isExplicitVerdict = (v) =>
   !!v && v.explicit === true && v.confidence >= ANTIPORN_MIN_CONFIDENCE;
 
 // ---------- Texto: xingamento pesado / odio / preconceito ----------
-// Mesmo modo /antiporn: texto de membro comum passa pela IA do slot.
+// Mesmo modo /antiporn: texto de todo mundo (adm/mod/dono extra
+// inclusive; so Ikaro e o bot isentos) passa pela IA do slot.
 // Conservador: brincadeira entre amigos, palavrão leve solto ("caralho"
 // de surpresa), zoacao sem alvo protegido e critica NAO apagam. Apaga
 // racismo, homofobia, xenofobia, odio a religiao/deficiencia, ameaca
@@ -215,15 +217,13 @@ export function shouldAnalyzeAntipornText({
   isGroup = false,
   antipornOn = false,
   isBotAdmin = false,
-  isAdmin = false,
-  isCreator = false,
-  modcheck = false,
+  isPrimaryOwner = false, // so Ikaro isento (ver shouldAnalyzeAntiporn)
   itsMe = false,
   isCmd = false,
   text = "",
 } = {}) {
   if (!isGroup || !antipornOn || !isBotAdmin) return false;
-  if (isAdmin || isCreator || modcheck || itsMe) return false;
+  if (isPrimaryOwner || itsMe) return false;
   if (isCmd) return false; // comando e funcao do bot, nao conversa
   const t = String(text || "").trim();
   return t.length >= ANTIPORN_TEXT_MIN_CHARS && t.length <= ANTIPORN_TEXT_MAX_CHARS;

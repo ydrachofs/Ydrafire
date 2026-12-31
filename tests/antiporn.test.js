@@ -29,11 +29,13 @@ test("/antiporn analisa midia de membro comum com bot admin", () => {
   assert.equal(shouldAnalyzeAntiporn({ ...base, kind: "video", fileLength: 999_999_999 }), true); // video so miniatura
 });
 
-test("/antiporn nao analisa isentos, desligado, privado ou sem bot admin", () => {
-  assert.equal(shouldAnalyzeAntiporn({ ...base, isAdmin: true }), false);
-  assert.equal(shouldAnalyzeAntiporn({ ...base, isCreator: true }), false);
-  assert.equal(shouldAnalyzeAntiporn({ ...base, modcheck: true }), false);
-  assert.equal(shouldAnalyzeAntiporn({ ...base, itsMe: true }), false);
+test("/antiporn: so Ikaro e o bot isentos; adm/mod/dono extra analisa", () => {
+  // Pedido do Ikaro 2026-12-31: pega adm, mod e dono extra.
+  assert.equal(shouldAnalyzeAntiporn({ ...base, isAdmin: true }), true);
+  assert.equal(shouldAnalyzeAntiporn({ ...base, isCreator: true }), true); // dono extra
+  assert.equal(shouldAnalyzeAntiporn({ ...base, modcheck: true }), true);
+  assert.equal(shouldAnalyzeAntiporn({ ...base, isPrimaryOwner: true }), false); // Ikaro
+  assert.equal(shouldAnalyzeAntiporn({ ...base, itsMe: true }), false); // proprio bot
   assert.equal(shouldAnalyzeAntiporn({ ...base, antipornOn: false }), false);
   assert.equal(shouldAnalyzeAntiporn({ ...base, isGroup: false }), false);
   assert.equal(shouldAnalyzeAntiporn({ ...base, isBotAdmin: false }), false);
@@ -144,11 +146,13 @@ test("persistencia por grupo no banco local (data/apex-db.json)", async () => {
 
 const textBase = { isGroup: true, antipornOn: true, isBotAdmin: true, text: "mensagem qualquer do grupo" };
 
-test("/antiporn texto: gate de isentos/comando/tamanho", () => {
+test("/antiporn texto: so Ikaro/bot isentos; adm/mod/dono extra analisa", () => {
   assert.equal(shouldAnalyzeAntipornText({ ...textBase }), true);
-  assert.equal(shouldAnalyzeAntipornText({ ...textBase, isAdmin: true }), false);
-  assert.equal(shouldAnalyzeAntipornText({ ...textBase, isCreator: true }), false);
-  assert.equal(shouldAnalyzeAntipornText({ ...textBase, modcheck: true }), false);
+  assert.equal(shouldAnalyzeAntipornText({ ...textBase, isAdmin: true }), true);
+  assert.equal(shouldAnalyzeAntipornText({ ...textBase, isCreator: true }), true); // dono extra
+  assert.equal(shouldAnalyzeAntipornText({ ...textBase, modcheck: true }), true);
+  assert.equal(shouldAnalyzeAntipornText({ ...textBase, isPrimaryOwner: true }), false);
+  assert.equal(shouldAnalyzeAntipornText({ ...textBase, itsMe: true }), false);
   assert.equal(shouldAnalyzeAntipornText({ ...textBase, isCmd: true }), false);
   assert.equal(shouldAnalyzeAntipornText({ ...textBase, isBotAdmin: false }), false);
   assert.equal(shouldAnalyzeAntipornText({ ...textBase, antipornOn: false }), false);

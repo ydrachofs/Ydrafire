@@ -1,7 +1,9 @@
 // /antgifu: anti FIGURINHA COM SOM. Ligado no grupo, figurinha
-// animada/com som de membro comum e apagada para todos. Figurinha
+// animada/com som e apagada para todos — inclusive adm do grupo,
+// mod e dono extra (/addoslt); SO o Ikaro (dono principal) e o
+// proprio bot sao isentos (pedido dele 2026-12-31). Figurinha
 // normal (estatica, sem som) NAO apaga e audio/nota de voz normal
-// NAO apaga. Adm do grupo, dono e mod sao isentos. Precisa do bot
+// NAO apaga. Precisa do bot
 // admin (sem admin nao da pra apagar, entao nem tenta). Estado por
 // grupo em data/apex-db.json (campo antigifu), sincronizado pelo
 // CloudSync. Gate puro/testavel, aplicado no Core.js.
@@ -30,13 +32,11 @@ export function shouldDeleteAntigifu({
   isGroup = false,
   antigifuOn = false,
   isBotAdmin = false,
-  isAdmin = false,
-  isCreator = false,
-  modcheck = false,
+  isPrimaryOwner = false, // so Ikaro isento; adm/mod/dono extra apaga
   itsMe = false,
   kind = "",
 } = {}) {
   if (!isGroup || !antigifuOn || !isBotAdmin) return false;
-  if (isAdmin || isCreator || modcheck || itsMe) return false;
+  if (isPrimaryOwner || itsMe) return false;
   return kind === "figurinha-com-som";
 }
