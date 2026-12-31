@@ -1,8 +1,11 @@
 // Voz da persona: ela OUVE audio (transcreve com a IA do slot) e
-// RESPONDE em audio com a voz propria de cada persona (Gemini TTS;
-// fallback Google TTS pt-BR). Yuna/Bia/Valentina tem vozes diferentes.
+// RESPONDE em audio com a voz propria de cada persona. Yuna pode usar a
+// VOZ CLONADA (servico XTTS local, tools/xtts-server.py) quando XTTS_URL
+// estiver no .env; sem isso/erro/timeout, fallback silencioso pra voz de
+// antes (Gemini TTS; depois Google TTS pt-BR). Bia/Valentina: Gemini.
 import { fetchMediaBuffer } from "./MediaDl.js";
 import { execFile } from "node:child_process";
+import crypto from "node:crypto";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
@@ -102,10 +105,60 @@ function pcmToWav(pcm, sampleRate = 24000) {
   return Buffer.concat([header, pcm]);
 }
 
+// Voz clonada so da Yuna (a amostra e dela); outras personas nao usam.
+export const clonedVoiceEnabled = (persona, env = process.env) =>
+  persona?.id === "anime-obcecada" && Boolean(String(env.XTTS_URL || "").trim());
+
+export const voiceCacheKey = (text) =>
+  crypto.createHash("sha256").update(String(text).trim().toLowerCase()).digest("hex");
+
+// Tenta o servico XTTS local; qualquer falha retorna null (fallback).
+async function speakCloned(text) {
+  const base = String(process.env.XTTS_URL || "").trim().replace(/\/$/, "");
+  if (!base) return null;
+  const cacheDir = path.join(process.cwd(), "data", "voice-cache");
+  const cacheFile = path.join(cacheDir, `${voiceCacheKey(text)}.ogg`);
+  try {
+    const hit = fs.readFileSync(cacheFile);
+    if (hit.length) return { buffer: hit, mimetype: "audio/ogg; codecs=opus" };
+  } catch {}
+  try {
+    const timeout = Number(process.env.XTTS_TIMEOUT_MS) || 45_000;
+    const res = await fetch(`${base}/tts`, {
+      method: "POST",
+      signal: AbortSignal.timeout(timeout),
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ text, persona: "yuna" }),
+    });
+    if (!res.ok) return null;
+    const buffer = Buffer.from(await res.arrayBuffer());
+    if (!buffer.length || buffer.length > 8 * 1024 * 1024) return null;
+    const type = String(res.headers.get("content-type") || "");
+    const voice = /ogg|opus/i.test(type)
+      ? { buffer, mimetype: "audio/ogg; codecs=opus" }
+      : await toOpus(buffer, /wav/i.test(type) ? "wav" : "mp3");
+    if (voice?.buffer?.length) {
+      try {
+        fs.mkdirSync(cacheDir, { recursive: true });
+        fs.writeFileSync(`${cacheFile}.tmp`, voice.buffer);
+        fs.renameSync(`${cacheFile}.tmp`, cacheFile);
+      } catch {}
+    }
+    return voice;
+  } catch (e) {
+    console.error("[ A.P.E.X ] Voz: XTTS falhou, fallback:", e.message);
+    return null;
+  }
+}
+
 // Fala: gera a nota de voz da persona. Retorna { buffer, mimetype }.
 export async function speakPersona(slot, persona, text) {
   const clean = String(text || "").replace(/[*_`~]/g, "").slice(0, 600).trim();
   if (!clean) return null;
+  if (clonedVoiceEnabled(persona)) {
+    const cloned = await speakCloned(clean).catch(() => null);
+    if (cloned?.buffer) return cloned;
+  }
   const provider = String(slot?.provider || "gemini").toLowerCase();
   if (provider === "gemini" && slot?.apiKey) {
     try {

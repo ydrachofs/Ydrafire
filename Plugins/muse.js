@@ -24,7 +24,7 @@ import { personaById, resolvePersonaChoice, formatPersonaList } from "../System/
 import { currentEmotions, resetEmotions, formatEmotions, formatEmotionsSummary } from "../System/Emotions.js";
 import { listStickers, addSticker, removeSticker, describeSticker, redescribeMissing, extractStickerMarker, stickerBuffer, stickerCooldownOk, slugTag, noteStickerReply } from "../System/Stickers.js";
 import { humanWait } from "../System/Bypass.js";
-import { extractAudioMarker, speakPersona } from "../System/Voice.js";
+import { extractAudioMarker, speakPersona, clonedVoiceEnabled } from "../System/Voice.js";
 
 export default {
   name: "muse",
@@ -310,12 +310,15 @@ export default {
       const active = jobs.filter(
         (j) => j.status === "pending" || j.status === "processing",
       );
-      if (!active.length) return m.reply("🧠 Fila da Muse vazia, nenhum pedido pendente.");
+      const vozYuna = clonedVoiceEnabled({ id: "anime-obcecada" })
+        ? "🎙️ Voz clonada da Yuna: *ligada* (XTTS local, fallback automático)"
+        : "🎙️ Voz clonada da Yuna: *desligada* (sem XTTS_URL; voz Gemini/Google)";
+      if (!active.length) return m.reply(`🧠 Fila da Muse vazia, nenhum pedido pendente.\n${vozYuna}`);
       const lines = active.map(
         (j, i) =>
           `${i + 1}. ${j.kind === "video" ? "🎬" : j.kind === "voice-clone" ? "🎙️" : "🖼️"} *${(j.prompt || j.fileName || "").slice(0, 60)}*${j.kind === "voice-clone" && j.seconds ? ` (${j.seconds}s)` : ""} — ${j.status === "processing" ? "processando…" : "na fila"} (\`${j.id}\`)`,
       );
-      return m.reply(`🧠 *Fila da Muse* (${active.length})\n\n${lines.join("\n")}`);
+      return m.reply(`🧠 *Fila da Muse* (${active.length})\n${vozYuna}\n\n${lines.join("\n")}`);
     }
 
     const { kind, prompt } = parseMuseRequest(inputCMD, text);
