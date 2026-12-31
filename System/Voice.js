@@ -35,6 +35,7 @@ export const PERSONA_VOICES = {
   "anime-obcecada": { gemini: "Leda", desc: "jovem, fofa e animada" },
   "pessoa-comum": { gemini: "Kore", desc: "natural, de boa" },
   flertante: { gemini: "Aoede", desc: "suave e confiante" },
+  "muse-game": { gemini: "Puck", desc: "animada, de jogadora" },
 };
 export const voiceForPersona = (persona) =>
   PERSONA_VOICES[persona?.id] || { gemini: "Kore", desc: "natural" };

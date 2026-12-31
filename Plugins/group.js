@@ -28,6 +28,9 @@ import {
   setAntigifu,
   checkAntigifu,
   delAntigifu,
+  setGuildInfo,
+  getGuildInfo,
+  delGuildInfo,
   setInfinito,
   checkInfinito,
   delInfinito,
@@ -40,7 +43,7 @@ import {
   checkMod,
 } from "../System/Database_Core.js";
 import { parseDmAction } from "../System/DmOnly.js";
-import { parseToggleAction } from "../System/GameMode.js";
+import { parseToggleAction, handleInfo1 } from "../System/GameMode.js";
 import { parseAntipornAction, pickVisionSlot } from "../System/Antiporn.js";
 import { panelConfig } from "../System/PanelBridge.js";
 import {
@@ -62,6 +65,7 @@ const mergedCommands = [
   "game",
   "conv",
   "antgifu",
+  "info1",
   "infinito",
   "welcome",
   "del",
@@ -103,6 +107,7 @@ export default {
     "game",
     "conv",
     "antgifu",
+    "info1",
     "infinito",
     "welcome",
     "group",
@@ -125,6 +130,7 @@ export default {
     {
       inputCMD,
       text,
+      body,
       prefix,
       doReact,
       args,
@@ -1116,9 +1122,9 @@ export default {
       }
 
       case "game": {
-        // /game: modo em que comando de membro comum e bloqueado em
-        // silencio, IA automatica nao responde membro e o menu so
-        // mostra administracao (extras /conv e /antgifu inclusos).
+        // /game: comando de membro comum bloqueado em silencio e
+        // menu so administracao, EXCECAO a Muse Game (/muse1
+        // automatico e manual pra todo mundo) e o /info1 ver.
         // Adm/dono/mod usam tudo normalmente.
         await toggleGroupMode({
           cmd: "game",
@@ -1126,10 +1132,10 @@ export default {
           check: checkGameMode,
           set: setGameMode,
           del: delGameMode,
-          privado: `🎮 *Modo game (/game)* é por grupo: manda *${prefix}game on* dentro do grupo.\n\nLigado, comando de membro comum fica bloqueado, a IA não responde membro e o *${prefix}menu* só mostra as funções de administrador (com os extras *${prefix}conv* e *${prefix}antgifu*). Adm, dono e mod usam tudo normalmente.`,
-          statusTxt: (on) => `🎮 *Modo game:* ${on ? "*ligado* — só adm/dono/mod usam comandos aqui e o menu só mostra administração" : "*desligado* — todo mundo usa os comandos"}`,
-          ligadoTxt: `🎮 *Modo game ligado* !\n\nComando de membro comum agora é *bloqueado* em silêncio, a IA não responde membro e o *${prefix}menu* só mostra as funções de *administrador* (extras: *${prefix}conv* boas-vindas e *${prefix}antgifu* anti figurinha com som).\n\nAdm, dono e mod usam tudo normalmente.\nDesligar: *${prefix}game off*`,
-          desligadoTxt: `✅ *Modo game desligado* !\n\nTodo mundo volta a usar os comandos e o menu completo neste grupo.`,
+          privado: `🎮 *Modo game (/game)* é por grupo: manda *${prefix}game on* dentro do grupo.\n\nLigado, comando de membro comum fica bloqueado e o *${prefix}menu* só mostra as funções de administrador (com os extras *${prefix}conv*, *${prefix}antgifu* e *${prefix}info1*), mas a *Muse Game* 🎮 (jogadora de Free Fire que gerencia a guilda) atende todo mundo: chama ela pelo nome (*opa muse*) ou com *${prefix}muse1 sua pergunta*. Adm cadastra as infos da guilda com *${prefix}info1* pra ela responder certinho. Adm, dono e mod usam tudo normalmente.`,
+          statusTxt: (on) => `🎮 *Modo game:* ${on ? "*ligado* — só adm/dono/mod usam comandos aqui, menu só administração, e a Muse Game atende todo mundo pelo /muse1" : "*desligado* — todo mundo usa os comandos"}`,
+          ligadoTxt: `🎮 *Modo game ligado* !\n\nComando de membro comum agora é *bloqueado* em silêncio e o *${prefix}menu* só mostra as funções de *administrador* (extras: *${prefix}conv* boas-vindas, *${prefix}antgifu* anti figurinha com som e *${prefix}info1* infos da guilda).\n\n🎮 A *Muse Game* tá ativa: jogadora experiente de Free Fire que ajuda quem entra com guilda, regras, recrutamento, treino e ranked. Todo mundo pode chamar ela pelo nome (*opa muse*), responder ela ou usar *${prefix}muse1 sua pergunta*. Adm: cadastra as infos da guilda com *${prefix}info1 <texto>* pra ela responder os dados específicos sem inventar.\n\nAdm, dono e mod usam tudo normalmente.\nDesligar: *${prefix}game off*`,
+          desligadoTxt: `✅ *Modo game desligado* !\n\nTodo mundo volta a usar os comandos e o menu completo neste grupo, e a Muse volta pra persona normal dela.`,
         });
         break;
       }
@@ -1167,6 +1173,28 @@ export default {
           desligadoTxt: `✅ *Antigifu desligado* !`,
         });
         break;
+      }
+
+      case "info1": {
+        // /info1: infos da guilda DESTE grupo (logica em
+        // System/GameMode.js handleInfo1). Adm/dono/mod define e
+        // apaga; todo mundo ve. Entra no prompt da Muse Game.
+        const rawInfo = String(body || "")
+          .replace(/^\s*\S+\s*/, "")
+          .trim() || String(text || "").trim();
+        const out = await handleInfo1({
+          isGroup: m.isGroup,
+          text: rawInfo,
+          prefix,
+          isAdmin,
+          isCreator,
+          modcheck,
+          getInfo: () => getGuildInfo(m.from).catch(() => ""),
+          setInfo: (v) => setGuildInfo(m.from, v),
+          delInfo: () => delGuildInfo(m.from),
+        });
+        await doReact(out.react);
+        return m.reply(out.reply);
       }
 
       case "infinito": {

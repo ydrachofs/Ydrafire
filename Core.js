@@ -19,6 +19,7 @@ import {
   checkAntiporn,
   checkGameMode,
   checkAntigifu,
+  getGuildInfo,
   checkGroupChatbot,
 } from "./System/Database_Core.js";
 import {
@@ -49,7 +50,7 @@ import {
 import { scanMessageForLinks } from "./System/Antilink.js";
 import { listStickers, extractStickerMarker, stickerBuffer, stickerCooldownOk, describeSticker, addSticker, noteStickerReply } from "./System/Stickers.js";
 import { transcribeAudio, speakPersona, extractAudioMarker } from "./System/Voice.js";
-import { personaById } from "./System/Personas.js";
+import { personaById, GAME_PERSONA } from "./System/Personas.js";
 import { parseInteractiveReply, INTERACTIVE_RESPONSE_TYPES } from "./System/InteractiveMenu.js";
 import { scheduleReply } from "./System/ReplyDelay.js";
 import { humanWait } from "./System/Bypass.js";
@@ -707,12 +708,14 @@ export default async (Apex, m, commands, chatUpdate) => {
 
     // /game ligado no grupo: comando de membro comum e ignorado em
     // silencio total (igual /dm); adm/dono/mod usam tudo, inclusive
-    // todas as funcoes de administrador. Conversa normal nao barra.
+    // todas as funcoes de administrador. Excecao: /muse1 (Muse
+    // Game) e /info1 ver sao de todo mundo. Conversa normal nao barra.
     if (
       shouldBlockGameMode({
         isGroup: m.isGroup,
         isCmd,
         gameOn: isGameModeOn,
+        inputCMD,
         isAdmin,
         isCreator,
         modcheck,
@@ -721,9 +724,9 @@ export default async (Apex, m, commands, chatUpdate) => {
     ) {
       return;
     }
-    // /game tambem cala a IA automatica pra membro comum (chatbot do
-    // grupo e /muse1//muse2 automatico); adm/dono/mod seguem normais.
-    const gameAutoBlocked = shouldBlockGameAutoAi({
+    // /game: o chatbot generico do grupo continua calado pra membro
+    // comum; quem atende e a Muse Game pelo slot muse1 (abaixo).
+    const gameChatbotBlocked = shouldBlockGameAutoAi({
       isGroup: m.isGroup,
       gameOn: isGameModeOn,
       isAdmin,
@@ -864,13 +867,17 @@ export default async (Apex, m, commands, chatUpdate) => {
       const isBotMentioned =
         (txtSender && botIds.has(sanitize(txtSender))) ||
         mentionByTag.some((j) => botIds.has(sanitize(j)));
+      const panelSlots = (await panelConfig().catch(() => ({ slots: {} }))).slots || {};
       const autoSlotOn =
         budy &&
         !itsMe &&
-        Object.values((await panelConfig().catch(() => ({ slots: {} }))).slots || {}).some(
+        (Object.values(panelSlots).some(
           (slot) => slot.autoChats?.includes(m.from) && slot.apiKey,
-        );
-      if (isGroupChatbotOn == true && isBotMentioned && !autoSlotOn && !gameAutoBlocked) {
+        ) ||
+          // /game ligado: a Muse Game (slot muse1) ja atende, o
+          // chatbot generico nao responde por cima dela.
+          (isGameModeOn && !!panelSlots.muse1?.apiKey));
+      if (isGroupChatbotOn == true && isBotMentioned && !autoSlotOn && !gameChatbotBlocked) {
         try {
           await Apex.sendPresenceUpdate('composing', m.from);
           const txtChatbot = await fetchGeminiReply(budy);
@@ -903,12 +910,15 @@ export default async (Apex, m, commands, chatUpdate) => {
     // No privado ligado, responde tudo. Comando de outro bot (!, .)
     // e comando nosso nao entram. Chamadas simultaneas entram em fila
     // por chat (ninguem e descartado enquanto outra resposta gera).
+    // /game ligado no grupo: o slot muse1 vira a Muse Game (Free
+    // Fire/guilda, infos do /info1) e atende TODO mundo mesmo sem
+    // /muse1 on; o slot muse2 continua calado pra membro comum.
     const isVoiceNote = type === "audioMessage";
     const isStickerMsg = type === "stickerMessage";
+    const gameHere = !!(m.isGroup && isGameModeOn);
     if (
       !isCmd &&
       !icmd &&
-      !gameAutoBlocked &&
       (budy || isVoiceNote || isStickerMsg) &&
       !itsMe &&
       !/^[!.#]/.test(budy.trim())
@@ -917,7 +927,20 @@ export default async (Apex, m, commands, chatUpdate) => {
         const cfg = await panelConfig();
         for (const [slotId, slot] of Object.entries(cfg.slots)) {
           const pecfigMode = isStickerMsg && !m.isGroup && isCreator && slot.pecfig;
-          if (!slot.autoChats?.includes(m.from) && !pecfigMode) continue;
+          const gameSlot = gameHere && slotId === "muse1";
+          if (
+            shouldBlockGameAutoAi({
+              isGroup: m.isGroup,
+              gameOn: isGameModeOn,
+              slotId,
+              isAdmin,
+              isCreator,
+              modcheck,
+              itsMe: itsMe || !!m.key?.fromMe,
+            })
+          ) continue;
+          // No game, a Muse Game ja nasce ligada pelo /game.
+          if (!slot.autoChats?.includes(m.from) && !pecfigMode && !gameSlot) continue;
           if (!slot.apiKey) {
             console.log(`[ A.P.E.X ] IA automatica ${slotId}: chat ligado mas sem chave, ignorando ${m.pushName || m.sender}`);
             continue;
@@ -926,7 +949,7 @@ export default async (Apex, m, commands, chatUpdate) => {
           const quotedSender = m.quoted?.sender ? sanitize(m.quoted.sender) : "";
           const isReplyToBot = !!quotedSender && botIds.has(quotedSender);
           const mentioned = mentionByTag.some((j) => botIds.has(sanitize(j)));
-          const byName = isCalledByName(slot, budy);
+          const byName = isCalledByName(slot, budy, { gameMode: gameSlot });
           const followUp = (autoFollowUp.get(followKey) || 0) > Date.now();
           // Audio: ela ouve quando e privado, resposta a ela ou
           // continuacao da conversa (nao transcreve audio alheio do grupo).
@@ -954,7 +977,9 @@ export default async (Apex, m, commands, chatUpdate) => {
                 // biblioteca dela sozinha (sem precisar de fig add).
                 const buf = await m.download().catch(() => null);
                 const seen = buf ? await describeSticker(slot, buf).catch(() => null) : null;
-                if (buf && seen?.desc) {
+                // No /game ela interpreta, mas nao guarda figurinha
+                // do grupo da guilda na biblioteca da persona.
+                if (buf && seen?.desc && !gameSlot) {
                   await addSticker(buf, { desc: seen.desc, tags: seen.tags, addedBy: m.sender }).catch(() => {});
                 }
                 if (pecfigMode) {
@@ -969,13 +994,23 @@ export default async (Apex, m, commands, chatUpdate) => {
                   : "[a pessoa mandou uma figurinha]";
                 console.log(`[ A.P.E.X ] IA automatica ${slotId}: viu figurinha de ${m.pushName || m.sender}: ${heard.slice(0, 80)}`);
               }
-              const answer = await askSlot(slot, heard, cfg.persona, {
+              const answer = await askSlot(slot, heard, gameSlot ? "" : cfg.persona, {
                 history: slotHistory(histKey),
                 senderName: m.pushName || "",
                 senderId: m.sender || "",
                 isOwner: isCreator,
                 slotId,
                 chatJid: m.from,
+                // No /game: persona Muse Game + infos da guilda
+                // DESTE grupo (/info1), sem humor da outra persona.
+                ...(gameSlot
+                  ? {
+                      persona: GAME_PERSONA,
+                      guildInfo: await getGuildInfo(m.from).catch(() => ""),
+                      groupName: groupName || "",
+                      emotions: false,
+                    }
+                  : {}),
               });
               if (answer) {
                 const { text: noFig, sticker } = extractStickerMarker(answer, await listStickers().catch(() => []), m.from);
@@ -989,7 +1024,7 @@ export default async (Apex, m, commands, chatUpdate) => {
                 let sentVoice = false;
                 if ((isVoiceNote || wantsAudio) && cleanAnswer) {
                   if (slot.bypass) await humanWait(Apex, m.from, cleanAnswer, "recording");
-                  const voice = await speakPersona(slot, personaById(slot.personaId), cleanAnswer).catch(() => null);
+                  const voice = await speakPersona(slot, gameSlot ? GAME_PERSONA : personaById(slot.personaId), cleanAnswer).catch(() => null);
                   if (voice?.buffer) {
                     try {
                       await Apex.sendMessage(m.from, { audio: voice.buffer, mimetype: voice.mimetype, ptt: true }, { quoted: m });

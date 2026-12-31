@@ -28,6 +28,7 @@ const DEFAULTS = {
     dmOnly: false,
     antiporn: false,
     gameMode: false,
+    guildInfo: "",
     conv: false,
     antigifu: false,
     infinito: false,

@@ -20,7 +20,9 @@ import {
   rememberPerson,
   GEMINI_DEFAULT_MODEL,
 } from "../System/PanelBridge.js";
-import { personaById, resolvePersonaChoice, formatPersonaList } from "../System/Personas.js";
+import { personaById, resolvePersonaChoice, formatPersonaList, GAME_PERSONA } from "../System/Personas.js";
+import { shouldSilenceGameMuse1 } from "../System/GameMode.js";
+import { getGuildInfo } from "../System/Database_Core.js";
 import { currentEmotions, resetEmotions, formatEmotions, formatEmotionsSummary } from "../System/Emotions.js";
 import { listStickers, addSticker, removeSticker, describeSticker, redescribeMissing, extractStickerMarker, stickerBuffer, stickerCooldownOk, slugTag, noteStickerReply } from "../System/Stickers.js";
 import { humanWait } from "../System/Bypass.js";
@@ -31,7 +33,7 @@ export default {
   alias: ["muse", "musevideo", "musefoto", "museimagem", "muse1", "muse2", "at", "by", "pecfig", "cl"],
   uniquecommands: ["muse", "musevideo", "musefoto", "muse1", "muse2", "at", "by", "pecfig", "cl"],
   description: "Pede foto/video pra Muse; /muse1 e /muse2 = IA com chave propria e personas; /at liga em todos os grupos, /by bypass antibot, /pecfig classifica figurinhas no privado, /cl manda audio marcado pra Muse clonar a voz",
-  start: async (Apex, m, { inputCMD, text, doReact, prefix, isCreator, modcheck }) => {
+  start: async (Apex, m, { inputCMD, text, doReact, prefix, isCreator, modcheck, isAdmin, gameModeOn, groupName }) => {
     // /cl: clonar voz. Dono/mod responde (marca) um audio com /cl; o
     // bot baixa, salva em data/voice-clone/ e enfileira pra Muse
     // pegar a amostra depois. Texto apos o comando vira observacao.
@@ -129,6 +131,14 @@ export default {
       const raw = String(text || "").trim();
       const [sub, ...rest] = raw.split(/\s+/);
       const arg = rest.join(" ").trim();
+      // /game ligado: o /muse1 vira a Muse Game pra TODO mundo
+      // (membro comum incluso). Membro so pergunta: subcomando de
+      // status/config/persona/figurinha continua bloqueado em
+      // silencio, igual o resto dos comandos no game.
+      const gameHere = !!(m.isGroup && gameModeOn && inputCMD === "muse1");
+      if (shouldSilenceGameMuse1({ gameHere, isAdmin, modcheck, raw })) {
+        return;
+      }
       if (!raw || /^(status|ajuda|help)$/i.test(sub)) {
         const pub = publicSlot(slot);
         const persona = personaById(slot.personaId);
@@ -137,6 +147,9 @@ export default {
           `Provedor: ${pub.provider} · Modelo: ${pub.model || GEMINI_DEFAULT_MODEL} · Chave: ${pub.hasKey ? pub.keyMask : "❌ sem chave"}`,
           `Automatico neste chat: ${slot.autoChats.includes(m.from) ? "✅ ligado — chama pelo nome (ex.: opa muse), marca ou responde ela" : "desligado"}`,
           `Persona: ${persona ? `${persona.emoji} *${persona.name}*` : "padrão"} — lista/trocar: *${prefix}${inputCMD} per*`,
+          ...(gameHere
+            ? [`🎮 *Modo game ligado aqui:* quem atende é a *Muse Game* (Free Fire/guilda), com as infos do *${prefix}info1* deste grupo.`]
+            : []),
           "",
           `Perguntar: *${prefix}${inputCMD} sua pergunta*`,
           `Automatico: *${prefix}${inputCMD} on|off* (dono)`,
@@ -252,13 +265,22 @@ export default {
       try {
         await Apex.sendPresenceUpdate("composing", m.from).catch(() => {});
         const histKey = `${inputCMD}:${m.from}`;
-        const answer = await askSlot(slot, raw, cfg.persona, {
+        const answer = await askSlot(slot, raw, gameHere ? "" : cfg.persona, {
           history: slotHistory(histKey),
           senderName: m.pushName || "",
           senderId: m.sender || "",
           isOwner: isCreator,
           slotId: inputCMD,
           chatJid: m.from,
+          // No /game: persona Muse Game + infos da guilda deste grupo.
+          ...(gameHere
+            ? {
+                persona: GAME_PERSONA,
+                guildInfo: await getGuildInfo(m.from).catch(() => ""),
+                groupName: groupName || "",
+                emotions: false,
+              }
+            : {}),
         });
         const { text: noFig, sticker } = extractStickerMarker(answer, await listStickers().catch(() => []), m.from);
         const { text: cleanAnswer, wantsAudio } = extractAudioMarker(noFig);
@@ -270,7 +292,7 @@ export default {
         let sentVoice = false;
         if (wantsAudio && cleanAnswer) {
           if (slot.bypass) await humanWait(Apex, m.from, cleanAnswer, "recording");
-          const voice = await speakPersona(slot, personaById(slot.personaId), cleanAnswer).catch(() => null);
+          const voice = await speakPersona(slot, gameHere ? GAME_PERSONA : personaById(slot.personaId), cleanAnswer).catch(() => null);
           if (voice?.buffer) {
             try {
               await Apex.sendMessage(m.from, { audio: voice.buffer, mimetype: voice.mimetype, ptt: true }, { quoted: m });

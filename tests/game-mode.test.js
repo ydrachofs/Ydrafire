@@ -38,12 +38,24 @@ test("/game desligado, no privado ou sem comando nao barra", () => {
   assert.equal(shouldBlockGameMode({}), false);
 });
 
-test("/game cala IA automatica so pra membro comum", () => {
+test("/game: Muse Game (muse1) atende membro, resto da IA calado", () => {
+  // Slot muse1 = Muse Game: responde membro comum.
+  assert.equal(shouldBlockGameAutoAi({ isGroup: true, gameOn: true, slotId: "muse1" }), false);
+  // Slot muse2 e chatbot generico (sem slotId): calados pra membro.
+  assert.equal(shouldBlockGameAutoAi({ isGroup: true, gameOn: true, slotId: "muse2" }), true);
   assert.equal(shouldBlockGameAutoAi({ isGroup: true, gameOn: true }), true);
-  assert.equal(shouldBlockGameAutoAi({ isGroup: true, gameOn: true, isAdmin: true }), false);
+  assert.equal(shouldBlockGameAutoAi({ isGroup: true, gameOn: true, slotId: "muse2", isAdmin: true }), false);
   assert.equal(shouldBlockGameAutoAi({ isGroup: true, gameOn: true, isCreator: true }), false);
   assert.equal(shouldBlockGameAutoAi({ isGroup: false, gameOn: true }), false);
   assert.equal(shouldBlockGameAutoAi({ isGroup: true, gameOn: false }), false);
+});
+
+test("/game: /muse1 e /info1 liberados pra membro, resto bloqueado", () => {
+  assert.equal(shouldBlockGameMode({ ...base, inputCMD: "muse1" }), false);
+  assert.equal(shouldBlockGameMode({ ...base, inputCMD: "info1" }), false);
+  assert.equal(shouldBlockGameMode({ ...base, inputCMD: "menu" }), true);
+  assert.equal(shouldBlockGameMode({ ...base, inputCMD: "dice" }), true);
+  assert.equal(shouldBlockGameMode({ ...base, inputCMD: "muse2" }), true);
 });
 
 test("parseToggleAction: on/off/status, sem argumento alterna", () => {
@@ -57,7 +69,7 @@ test("parseToggleAction: on/off/status, sem argumento alterna", () => {
 
 test("menu com /game ligado so mostra administracao", () => {
   const texto = [
-    ["group.js", "antilink", "game", "conv", "antgifu"],
+    ["group.js", "antilink", "game", "conv", "antgifu", "info1"],
     ["moderator.js", "addmod", "ban"],
     ["fun.js", "dice"],
     ["sticker.js", "sticker"],

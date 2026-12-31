@@ -615,6 +615,31 @@ const setAntigifu = (groupID) => _setGroupFlag(groupID, "antigifu");
 const checkAntigifu = (groupID) => _checkGroupFlag(groupID, "antigifu");
 const delAntigifu = (groupID) => _delGroupFlag(groupID, "antigifu");
 
+// /info1: infos da guilda daquele grupo (texto livre, campo
+// guildInfo). Entra no prompt da Muse Game so daquele grupo.
+async function setGuildInfo(groupID, info) {
+  const value = String(info || "");
+  const group = await groupData.findOne({ id: groupID });
+  if (!group) {
+    await groupData.create({ id: groupID, guildInfo: value });
+  } else if (group.guildInfo !== value) {
+    await groupData.findOneAndUpdate(
+      { id: groupID },
+      { $set: { guildInfo: value } },
+    );
+  }
+  _setGroup(groupID, { guildInfo: value });
+}
+async function getGuildInfo(groupID) {
+  const cached = _getGroup(groupID);
+  if (cached?.guildInfo !== undefined) return cached.guildInfo || "";
+  const group = await groupData.findOne({ id: groupID });
+  const value = typeof group?.guildInfo === "string" ? group.guildInfo : "";
+  _setGroup(groupID, { guildInfo: value });
+  return value;
+}
+const delGuildInfo = (groupID) => setGuildInfo(groupID, "");
+
 // SET MODO INFINITO (grupo fechado persistente, so admins enviam)
 async function setInfinito(groupID) {
   const group = await groupData.findOne({ id: groupID });
@@ -944,6 +969,9 @@ export {
   setAntigifu, // SET /ANTGIFU
   checkAntigifu, // CHECK /ANTGIFU STATUS
   delAntigifu, // DELETE /ANTGIFU
+  setGuildInfo, // SET /INFO1 (infos da guilda)
+  getGuildInfo, // GET /INFO1
+  delGuildInfo, // DELETE /INFO1
   setInfinito, // SET MODO INFINITO
   checkInfinito, // CHECK MODO INFINITO STATUS
   delInfinito, // DELETE MODO INFINITO
