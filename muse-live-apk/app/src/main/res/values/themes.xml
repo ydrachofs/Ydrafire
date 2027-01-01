@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <style name="Theme.MuseLive" parent="android:Theme.Material.NoActionBar">
+        <item name="android:windowBackground">#12081F</item>
+        <item name="android:statusBarColor">#12081F</item>
+        <item name="android:navigationBarColor">#12081F</item>
+        <item name="android:fontFamily">sans</item>
+    </style>
+</resources>

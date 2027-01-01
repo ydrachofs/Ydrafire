@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">Muse Live</string>
+    <string name="accessibility_label">Muse Live — ponte de tela</string>
+    <string name="accessibility_description">Permite a Muse Live enxergar a tela e tocar fora do TikTok, somente com as suas permissoes e regras de seguranca do app. Nao automatiza curtidas, follows ou comentarios.</string>
+</resources>
