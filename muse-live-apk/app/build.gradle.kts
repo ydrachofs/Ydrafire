@@ -6,6 +6,7 @@ plugins {
 android {
     namespace = "com.apex.muselive"
     compileSdk = 35
+    buildToolsVersion = "35.0.0"
 
     defaultConfig {
         applicationId = "com.apex.muselive"
@@ -47,4 +48,8 @@ dependencies {
     implementation("dev.rikka.shizuku:provider:13.1.5")
 
     testImplementation("junit:junit:4.13.2")
+}
+
+tasks.withType<JavaCompile>().configureEach {
+    options.isFork = false
 }

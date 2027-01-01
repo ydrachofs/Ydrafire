@@ -51,8 +51,8 @@ class ChatQueue(
         prune(nowMs)
         if (recentKeys.any { it.first == key }) return false
 
-        val last = lastByUser[message.user.lowercase()] ?: 0L
-        if (message.kind == ChatKind.CHAT && nowMs - last < userCooldownMs) return false
+        val last = lastByUser[message.user.lowercase()]
+        if (message.kind == ChatKind.CHAT && last != null && nowMs - last < userCooldownMs) return false
 
         if (queue.size >= maxSize) {
             // Fila cheia: so entra se for mais importante que o ultimo da fila.
